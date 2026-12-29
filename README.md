@@ -47,6 +47,8 @@ pbpaste | katanuki check -                       # 標準入力を調べる
 - `suggest`: 前後を読んで、候補から選ぶ
 - `ask`: 書き手しか答えを知らないので、書き足す
 
+CI で使う終了コードなどは、`katanuki --help` で読める。
+
 ## 規則の書き方
 
 プロジェクトに `.katanuki/` を作り、Markdown を置く。ない場合は、[標準の型](katas/standard.md) を使う。

@@ -5,6 +5,6 @@ description: "日本語の文書を書く・直すときに、決めた言葉づ
 
 # katanuki
 
-書き始める前に `katanuki --skill` を実行し、出力に従う。インストールされた katanuki の手引きと、このプロジェクトで有効な型が出る。
+書き始める前に `katanuki --skill` を実行し、出力に従う。インストールされた katanuki の手引きと、このプロジェクトで有効な規則が出る。
 
-コマンドがなければ、型の検査ができないことをユーザーに伝え、https://github.com/kiki-ki/katanuki の導入方法を案内する。
+コマンドがなければ、言葉づかいの検査ができないことをユーザーに伝え、https://github.com/kiki-ki/katanuki の導入方法を案内する。

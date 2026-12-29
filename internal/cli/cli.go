@@ -28,14 +28,14 @@ const usage = `katanuki は、日本語の言い回しを決めた型にそろ�
   katanuki check [-e 規則] [--json] ファイル...   型から外れた箇所を示す
   katanuki fix   [-e 規則] [--json] ファイル...   安全な箇所を直し、残りを示す
   katanuki find  [--json] 語 ファイル...          活用も含めて探す
-  katanuki rules [語]                             有効な型を示す
-  katanuki test                                   型に書いた例を確かめる
+  katanuki rules [語]                             有効な規則を示す
+  katanuki test                                   規則に付けた例を確かめる
   katanuki --skill                                エージェント向けの手引きを示す
   katanuki --version
 
 ファイルには、ディレクトリと、標準入力を表す - も使える。
 ディレクトリでは .md と .txt を読む。
--e '確認する → 確かめる' は、有効な型の代わりに 1 つの規則を使う。
+-e '確認する → 確かめる' は、有効な規則の代わりに、この 1 つを使う。
 
 終了コード: 0 は指摘なし、1 は指摘あり、2 は失敗。find は、見つかれば 0。
 
@@ -136,7 +136,7 @@ func (a *app) rules(word string) error {
 		}
 	}
 	if shown == 0 {
-		return fmt.Errorf("「%s」を含む型はない", word)
+		return fmt.Errorf("「%s」を含む規則はない", word)
 	}
 	return nil
 }

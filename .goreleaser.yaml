@@ -1,0 +1,57 @@
+version: 2
+
+project_name: katanuki
+
+before:
+  hooks:
+    - make dict licenses
+
+builds:
+  - main: ./cmd/katanuki
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - files:
+      - LICENSE
+      - README.md
+      - src: bin/licenses/*
+        dst: licenses
+        strip_parent: true
+
+checksum:
+  name_template: checksums.txt
+
+# release-please writes the notes and the draft. The workflow publishes it.
+changelog:
+  disable: true
+
+release:
+  draft: true
+  use_existing_draft: true
+  replace_existing_artifacts: true
+
+homebrew_casks:
+  - repository:
+      owner: kiki-ki
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Casks
+    homepage: https://github.com/kiki-ki/katanuki
+    description: "Align Japanese wording with rules"
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/katanuki"]
+          end

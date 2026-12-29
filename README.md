@@ -1,5 +1,7 @@
 # 📌 katanuki
 
+A CLI that finds and fixes Japanese wording by rules, aware of verb conjugation.
+
 > *「言葉」をメンテナンスすることは、板菓子から形を抜く「型抜き」の如くハードである。*
 
 日本語の言い回しを、決めた型にそろえるコマンドラインツール。「A → B」と書いた規則で、文書を検索、検査、修正する。
@@ -19,15 +21,15 @@ docs/a.md:5:4: suggest: 「確認する」→「確かめる」。前の語と�
 
 コード、URL、かぎ括弧の中は、書き手の地の文ではないので調べない。
 
-## ビルド
-
-Go が必要。初回は、約 13 MB の辞書をダウンロードする。
+## インストール
 
 ```sh
-make build
+brew install --cask kiki-ki/tap/katanuki
 ```
 
-`bin/katanuki` ができる。辞書を含むので、ほかのファイルはなくても動く。
+[mise](https://mise.jdx.dev/) なら `mise use -g github:kiki-ki/katanuki` で入る。
+
+辞書を含むので、ほかのファイルはなくても動く。
 
 ## 使い方
 
@@ -86,8 +88,14 @@ extends: standard
 - 「来る」のような不規則な動詞には、自動では置き換えない
 - 自動の修正にも、単語の区切りを誤った結果が混ざりうる。修正後は差分を読む
 
+## 開発
+
+Go が必要。`make build` で `bin/katanuki` ができる。初回は、約 13 MB の辞書をダウンロードする。
+
+`main` に変更が入ると、リリース PR ができるか、更新される。その PR をマージするとリリースされる。
+
 ## ライセンス
 
 [MIT](LICENSE)
 
-ビルドしたバイナリには、MeCab と IPA 辞書などが入る。バイナリを配るときは、[go-mecab-wasm2go のライセンス文](https://github.com/mattn/go-mecab-wasm2go/tree/main/licenses) と、辞書の `internal/morph/ipadic/COPYING` を添える。
+バイナリには MeCab と IPA 辞書などが入る。それらのライセンス文は、配布するアーカイブの `licenses/` にある。自分でビルドしたバイナリを配るときは、`make licenses` で `bin/licenses/` に集めて添える。

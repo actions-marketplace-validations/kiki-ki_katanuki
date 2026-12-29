@@ -2,53 +2,57 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/kiki-ki/katanuki/main/katanuki.schema.json",
   "title": "katanuki.yaml",
-  "description": "katanuki の設定",
+  "description": "katanuki の設定ファイル",
   "type": "object",
   "required": ["version"],
   "anyOf": [{ "required": ["style"] }, { "required": ["rules"] }, { "required": ["extends"] }],
   "additionalProperties": false,
   "properties": {
-    "version": { "const": 1, "description": "ファイルの形式の版" },
+    "version": { "const": 1, "description": "このファイルの形式のバージョン" },
     "extends": {
-      "description": "重ねる規則。後に書いたものを優先する",
+      "description": "ベースにする規則集。重なる内容は、後に書いたものを優先する",
       "oneOf": [{ "$ref": "#/$defs/base" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/base" } }]
     },
     "style": {
-      "description": "文書全体の書き方。どの項目も、false で外せる",
+      "description": "文や文書の全体を見る検査。ベースの設定は false で無効にする",
       "type": "object",
       "minProperties": 1,
       "additionalProperties": false,
       "properties": {
         "tone": {
-          "description": "本文の文体。見出し、箇条書き、引用、表と、「。」で終わらない文は調べない",
+          "description": "本文の文体。段落にある、「。」で終わる文を調べる",
           "oneOf": [
             { "const": "auto", "description": "文書の中で多いほう" },
-            { "const": "polite", "description": "「です・ます」" },
-            { "const": "plain", "description": "「だ・である」" },
+            { "const": "polite", "description": "です・ます" },
+            { "const": "plain", "description": "だ・である" },
             { "const": false }
           ]
         },
         "max-sentence-length": {
-          "description": "1 文の字数の上限。コード、URL、かぎ括弧の中は、それぞれ 1 字と数える。句点などで終わらない文は調べない",
+          "description": "1 文の字数の上限。句点か「！」「？」で終わる文を調べる。コード、URL、かぎ括弧の中は 1 字と数える",
           "oneOf": [{ "type": "integer", "minimum": 1 }, { "const": false }]
+        },
+        "repeat-tari": {
+          "description": "「読んだり書く」のように、「たり」が片方だけの文を指摘する。「調べたりする」は対象外",
+          "type": "boolean"
         }
       }
     },
     "rules": {
-      "description": "ID と規則の対応。extends した規則と同じ ID なら上書きする",
+      "description": "表現ごとの規則。キーは規則の ID で、ベースと同じ ID なら置き換える",
       "type": "object",
       "propertyNames": { "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
       "additionalProperties": {
-        "oneOf": [{ "const": false, "description": "extends した規則を外す" }, { "$ref": "#/$defs/rule" }]
+        "oneOf": [{ "const": false, "description": "ベースの規則を無効にする" }, { "$ref": "#/$defs/rule" }]
       }
     }
   },
   "$defs": {
     "base": {
       "anyOf": [
-        { "const": "standard", "description": "標準の規則。分野を問わない" },
-        { "const": "vague", "description": "曖昧な言葉の規則。手順書や依頼文に向く" },
-        { "$ref": "#/$defs/text", "description": "同じ形式のファイルへの相対パス" }
+        { "const": "standard", "description": "標準の規則集。分野を問わない" },
+        { "const": "vague", "description": "曖昧な言葉の規則集。手順書や依頼文に向く" },
+        { "$ref": "#/$defs/text", "description": "自作の規則集。このファイルからの相対パス" }
       ]
     },
     "text": { "type": "string", "pattern": "\\S" },
@@ -56,7 +60,7 @@
       "oneOf": [{ "$ref": "#/$defs/text" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } }]
     },
     "wording": {
-      "description": "変数は <action>（「する」が付く名詞）、<noun>、<number>。同じ種類の 2 つ目は <action2> と書く",
+      "description": "語の代わりに変数を書ける。<action> は「する」が付く名詞、<noun> は名詞、<number> は数に一致する。同じ種類の 2 つ目は <action2> のように書く",
       "$ref": "#/$defs/text",
       "pattern": "^([^<\\n]|<(action|noun|number)[0-9]*>)*$"
     },
@@ -69,15 +73,15 @@
       "oneOf": [{ "required": ["replace"] }, { "required": ["ask"] }],
       "additionalProperties": false,
       "properties": {
-        "match": { "description": "直したい言い方。活用した形にも合う", "$ref": "#/$defs/wordings" },
+        "match": { "description": "指摘する表現。基本形で書けば、活用形も指摘する", "$ref": "#/$defs/wordings" },
         "replace": {
-          "description": "直した後の言い方。リストにすると候補を示すだけで、自動では直さない",
+          "description": "match と置き換える表現。match の変数も使える。1 つなら katanuki fix が安全な箇所を直し、複数なら候補を示す",
           "$ref": "#/$defs/wordings"
         },
-        "ask": { "description": "書き手への問い。replace の代わりに書く", "$ref": "#/$defs/text" },
-        "except": { "description": "この語の中では、規則を使わない", "$ref": "#/$defs/texts" },
+        "ask": { "description": "書き手への質問。文章は直さず、「いつまでか」のような質問を表示する。replace の代わりに書く", "$ref": "#/$defs/text" },
+        "except": { "description": "match を含んでいても指摘しない語。「後日」に対する「後日談」など", "$ref": "#/$defs/texts" },
         "examples": {
-          "description": "直す前と後の例。katanuki test で確かめる",
+          "description": "replace で直す例。from は直す前、to は直した後。katanuki test で確かめる",
           "type": "array",
           "items": {
             "type": "object",

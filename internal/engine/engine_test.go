@@ -181,3 +181,75 @@ func TestUnknownWords(t *testing.T) {
 		}
 	}
 }
+
+func TestSpellingInCompounds(t *testing.T) {
+	const fixed = ""
+	for _, c := range []struct{ rule, in, out, note string }{
+		{"サーバ: サーバー", "サーバ管理と、メールサーバの設定。", "サーバー管理と、メールサーバーの設定。", fixed},
+		{"サーバ: サーバー", "サーバー管理とクラウドサーバー。", "サーバー管理とクラウドサーバー。", fixed},
+		{"サーバ: サーバー", "サーバントを呼ぶ。", "サーバントを呼ぶ。", fixed},
+		{"サーバ: サーバー", "サーバサイドで動かす。", "サーバサイドで動かす。", partOfFollowing},
+		{"セレクタ: セレクター", "セレクタブルな項目。", "セレクタブルな項目。", partOfFollowing},
+		{"メモリー: メモリ", "共有メモリー領域を使う。", "共有メモリ領域を使う。", fixed},
+		{"サービス・アカウント: サービスアカウント", "サービス・アカウント管理。", "サービスアカウント管理。", fixed},
+		{"サービス・アカウント: サービスアカウント", "サービス・アカウント・ロールを使う。", "サービス・アカウント・ロールを使う。", partOfFollowing},
+		{"サービス・アカウント: サービスアカウント", "権限・サービス・アカウントを使う。", "権限・サービス・アカウントを使う。", partOfPreceding},
+		{"サーバ: サーバー", "開発・サーバ・監視の設定。", "開発・サーバー・監視の設定。", fixed},
+		{"一・二: 一二", "第一・二章。", "第一・二章。", partOfFollowing},
+		{"ビル: ビール", "高層ビル群。", "高層ビル群。", partOfPreceding},
+		{"ビール: ビル", "ビール会社。", "ビール会社。", partOfFollowing},
+		{"サーバ: ホスト", "サーバ管理。", "サーバ管理。", partOfFollowing},
+	} {
+		e := newEngine(t, c.rule)
+		found := check(t, e, c.in)
+		if got, _ := Apply(c.in, found); got != c.out {
+			t.Errorf("%s: %s: got %s, want %s", c.rule, c.in, got, c.out)
+		}
+		note := ""
+		for _, f := range found {
+			note += f.Note
+		}
+		if note != c.note {
+			t.Errorf("%s: %s: got note %q, want %q", c.rule, c.in, note, c.note)
+		}
+	}
+}
+
+func TestSpecialRaRowVerbs(t *testing.T) {
+	e := newEngine(t, "下さい: ください")
+	in := "見て下さい。見て下さいませ。貸して下さった。貸して下さらない。貸して下されば。"
+	want := strings.ReplaceAll(in, "下さ", "くださ")
+	if got, _ := Apply(in, check(t, e, in)); got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+	for _, c := range []struct{ rule, source string }{
+		{"くれる: くださる", "教えてくれ。教えてくれそうだ。"},
+		{"する: なさる", "早くしなさい。"},
+		{"<action>する: <action>なさる", "調査できる。"},
+		{"来る: いらっしゃる", "来ながら話す。"},
+		{"くださる: なさる", "見てください。教えてくださった。"},
+	} {
+		if got, _ := Apply(c.source, check(t, newEngine(t, c.rule), c.source)); got != c.source {
+			t.Errorf("%s: got %s, want only suggestions", c.rule, got)
+		}
+	}
+}
+
+func TestTextThatIsAlreadyRight(t *testing.T) {
+	for _, c := range []struct {
+		source string
+		rules  []string
+		want   int
+	}{
+		{"見てください。", []string{"下さい: ください"}, 0},
+		{"変更できる。", []string{"出来る: できる"}, 0},
+		{"見ていただく。", []string{"て頂く: ていただく"}, 0},
+		{"変更できる。", []string{"できる: 可能だ", "出来る: できる"}, 1},
+		{"変更できる。", []string{"出来る: できる", "できる: 可能だ"}, 1},
+		{"部署などを見る。", []string{"など: [など, 等]"}, 1},
+	} {
+		if found := check(t, newEngine(t, c.rules...), c.source); len(found) != c.want {
+			t.Errorf("%s: %s: got %+v, want %d findings", c.rules, c.source, found, c.want)
+		}
+	}
+}

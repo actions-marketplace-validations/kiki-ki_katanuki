@@ -8,6 +8,11 @@ import (
 	"github.com/kiki-ki/katanuki/internal/morph"
 )
 
+const (
+	partOfPreceding = "may be part of a compound with the preceding word"
+	partOfFollowing = "may be part of a compound with the following word"
+)
+
 type rewriting struct {
 	candidates []string
 	end        int
@@ -60,6 +65,14 @@ func (m match) rewrite(text string, ts []morph.Token) rewriting {
 	return r
 }
 
+func (m match) alreadyRight(text string, ts []morph.Token) bool {
+	if len(m.pattern.to) != 1 {
+		return false
+	}
+	r := m.rewrite(text, ts)
+	return r.candidates[0] == text[ts[m.start].Start:r.end]
+}
+
 func (e *Engine) doubt(b doc.Block, ts []morph.Token, m match, text string, r rewriting) (string, error) {
 	start, output := ts[m.start].Start, r.candidates[0]
 	switch {
@@ -69,6 +82,8 @@ func (e *Engine) doubt(b doc.Block, ts []morph.Token, m match, text string, r re
 		return "a line break or markup is in the middle", nil
 	case b.LinkTarget:
 		return "links to this heading may break", nil
+	case m.pattern.spellingOnly:
+		return spellingRisk(b.Text, start, ts[m.end-1].End, output), nil
 	}
 	if reason := risk(ts, m, output); reason != "" {
 		return reason, nil
@@ -95,7 +110,7 @@ func risk(ts []morph.Token, m match, output string) string {
 			(prev.Surface == "、" || prev.Surface == "，") && noun(i-2) && ts[i-2].Sub != "副詞可能"
 		if first.POS == "名詞" {
 			if (touching && (prev.IsNoun() || prev.POS == "接頭詞") || listed || joined) && !strings.HasPrefix(output, first.Surface) {
-				return "may be part of a compound with the preceding word"
+				return partOfPreceding
 			}
 			if nominal && joined {
 				return "may be listed together with the preceding word"
@@ -112,7 +127,7 @@ func risk(ts []morph.Token, m match, output string) string {
 		return "a compound may read unnaturally as a verb"
 	}
 	if last.IsNoun() && noun(m.end) && ts[m.end].Start == last.End {
-		return "may be part of a compound with the following word"
+		return partOfFollowing
 	}
 	return ""
 }

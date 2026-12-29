@@ -3,9 +3,13 @@ package engine
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kiki-ki/katanuki/internal/morph"
 )
+
+// くださる, なさる, いらっしゃる and ござる have irregular forms such as ください.
+const specialRaRow = "五段・ラ行特殊"
 
 type slot int
 
@@ -52,7 +56,7 @@ func conjugate(verb morph.Token) (stem string, ends endings, ok bool) {
 		return strings.TrimSuffix(verb.Base, "する"), suru, true
 	case verb.Type == "一段":
 		return stem, ichidan, true
-	case !strings.HasPrefix(verb.Type, "五段") || verb.Type == "五段・ラ行特殊" || verb.Type == "五段・ワ行ウ音便":
+	case !strings.HasPrefix(verb.Type, "五段") || verb.Type == specialRaRow || verb.Type == "五段・ワ行ウ音便":
 		return "", ends, false
 	}
 	row := godan[end]
@@ -126,6 +130,14 @@ func brokenByNegative(from, word, next morph.Token) bool {
 	return false
 }
 
+func isSameSpecialVerb(a, b morph.Token) bool {
+	stem := func(t morph.Token) string {
+		_, last := utf8.DecodeLastRuneInString(t.Reading)
+		return t.Reading[:len(t.Reading)-last]
+	}
+	return a.Type == specialRaRow && b.Type == specialRaRow && stem(a) == stem(b)
+}
+
 func inflect(word, from, next morph.Token) (head, nextSurface string, ok bool) {
 	nextSurface = next.Surface
 	switch {
@@ -133,6 +145,9 @@ func inflect(word, from, next morph.Token) (head, nextSurface string, ok bool) {
 		return "", "", false
 	case from.Form == "基本形":
 		return word.Base, nextSurface, true
+	case isSameSpecialVerb(word, from):
+		ending := strings.TrimPrefix(from.Surface, strings.TrimSuffix(from.Base, "る"))
+		return strings.TrimSuffix(word.Base, "る") + ending, nextSurface, true
 	case brokenByNegative(from, word, next):
 		return "", "", false
 	case word.InflectsAsAdjective():

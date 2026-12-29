@@ -21,17 +21,21 @@ var skill string
 const usage = `katanuki は、日本語の言い回しを決めた型にそろえる。
 
 使い方:
-  katanuki check [-e 規則] [--json] ファイル...   型から外れた箇所を示す
-  katanuki fix   [-e 規則] [--json] ファイル...   安全な箇所を直し、残りを示す
-  katanuki find  [--json] 語 ファイル...          活用も含めて探す
-  katanuki rules [語]                             有効な規則を示す
-  katanuki test                                   規則に付けた例を確かめる
-  katanuki --skill                                エージェント向けの手引きを示す
+  katanuki check ファイル...      型から外れた箇所を示す
+  katanuki fix ファイル...        安全な箇所を直し、残りを示す
+  katanuki find 語 ファイル...    活用も含めて探す
+  katanuki rules [語]             有効な規則を示す
+  katanuki test                   規則に付けた例を確かめる
+  katanuki --skill                エージェント向けの手引きを示す
   katanuki --version
 
 ファイルには、ディレクトリと、標準入力を表す - も使える。
 ディレクトリでは .md と .txt を読む。
--e '確認する → 確かめる' は、有効な規則の代わりに、この 1 つを使う。
+
+check、fix、find のオプション:
+  -e '確認する → 確かめる'   有効な規則の代わりに、この 1 つを使う。find では使えない
+  --changed                  git で前のコミットから変えた行だけを対象にする
+  --json                     結果を JSON で示す
 
 終了コード: 0 は指摘なし、1 は指摘あり、2 は失敗。find は、見つかれば 0。
 
@@ -97,7 +101,8 @@ func (a *app) skill() error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprint(a.out, skill)
+	commands, _, _ := strings.Cut(usage, "\nエージェント向け")
+	fmt.Fprintf(a.out, "%s\n## コマンド\n\n```\n%s```\n\n## 有効な規則\n", skill, commands)
 	topic := ""
 	for _, r := range rules {
 		if r.Topic != topic {

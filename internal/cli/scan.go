@@ -44,17 +44,30 @@ type result struct {
 	Why         string        `json:"why,omitempty"`
 }
 
+// nextSteps are shown with the findings, where the reader needs them.
+var nextSteps = []struct {
+	action engine.Action
+	step   string
+}{
+	{engine.Fix, "katanuki fix で直る"},
+	{engine.Suggest, "前後を読んで候補から選ぶ。どれも合わなければ直さない"},
+	{engine.Ask, "答えが文書になければ、推測で書かずに書き手へ聞く"},
+}
+
 func (a *app) scan(command string, args []string) (bool, error) {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	expr := flags.String("e", "", "")
 	asJSON := flags.Bool("json", false, "")
+	changed := flags.Bool("changed", false, "")
 	paths, err := parseFlags(flags, args)
 	if err != nil {
 		return false, fmt.Errorf("オプションを読み取れない: %w", err)
 	}
 	var rule kata.Rule
 	switch {
+	case command == "find" && *expr != "":
+		return false, errors.New("find では -e を使えない")
 	case command == "find":
 		if len(paths) == 0 {
 			return false, errors.New("探す語がない")
@@ -80,7 +93,7 @@ func (a *app) scan(command string, args []string) (bool, error) {
 
 	results, fixed := []result{}, 0
 	for _, file := range files {
-		found, n, err := a.scanFile(file, command == "fix")
+		found, n, err := a.scanFile(file, command == "fix", *changed)
 		if err != nil {
 			return false, fmt.Errorf("%s: %w", file, err)
 		}
@@ -93,14 +106,19 @@ func (a *app) scan(command string, args []string) (bool, error) {
 	if err := print(report, results, *asJSON); err != nil {
 		return false, err
 	}
-	if command == "fix" && !*asJSON {
+	if command == "fix" {
 		fmt.Fprintf(a.err, "%d か所を直した。残りは %d か所\n", fixed, len(results))
+	}
+	for _, next := range nextSteps {
+		if slices.ContainsFunc(results, func(r result) bool { return r.Action == next.action }) {
+			fmt.Fprintf(a.err, "%s: %s\n", next.action, next.step)
+		}
 	}
 	return (len(results) > 0) != (command == "find"), nil
 }
 
 // scanFile returns what is left to report and the number of places it fixed.
-func (a *app) scanFile(file string, fix bool) (results []result, fixed int, err error) {
+func (a *app) scanFile(file string, fix, changed bool) (results []result, fixed int, err error) {
 	source, err := a.read(file)
 	if err != nil {
 		return nil, 0, err
@@ -113,7 +131,23 @@ func (a *app) scanFile(file string, fix bool) (results []result, fixed int, err 
 	if err != nil {
 		return nil, 0, err
 	}
-	found, err := e.Check(source, markdown)
+	check := func() ([]engine.Finding, error) { return e.Check(source, markdown) }
+	if changed {
+		lines, err := changedLines(file)
+		if err != nil {
+			return nil, 0, err
+		}
+		// A safe rewrite never adds or removes a line, so the numbers stay valid.
+		check = func() ([]engine.Finding, error) {
+			found, err := e.Check(source, markdown)
+			return slices.DeleteFunc(found, func(f engine.Finding) bool {
+				first, _ := engine.Position(source, f.Start)
+				last, _ := engine.Position(source, f.End)
+				return !lines.overlap(first, last)
+			}), err
+		}
+	}
+	found, err := check()
 	if err != nil {
 		return nil, 0, err
 	}
@@ -125,7 +159,7 @@ func (a *app) scanFile(file string, fix bool) (results []result, fixed int, err 
 				break
 			}
 			source, fixed = after, fixed+n
-			if found, err = e.Check(source, markdown); err != nil {
+			if found, err = check(); err != nil {
 				return nil, 0, err
 			}
 		}

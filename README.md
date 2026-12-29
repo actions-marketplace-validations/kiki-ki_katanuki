@@ -38,6 +38,7 @@ katanuki check docs/                             # 型から外れた箇所を�
 katanuki fix docs/                               # 安全な箇所を直し、残りを示す
 katanuki find '確認する' docs/                   # 活用も含めて探す
 katanuki fix -e '確認する → 確かめる' docs/      # 規則を 1 つだけ使う
+katanuki check --changed docs/                   # git で変えた行だけを調べる
 pbpaste | katanuki check -                       # 標準入力を調べる
 ```
 
@@ -51,7 +52,7 @@ CI で使う終了コードなどは、`katanuki --help` で読める。
 
 ## 規則の書き方
 
-プロジェクトに `.katanuki/` を作り、Markdown を置く。ない場合は、[標準の型](katas/standard.md) を使う。
+プロジェクトに `.katanuki/` を作り、Markdown を置く。ない場合は、どの分野にも当てはまる文型だけを集めた [標準の型](katas/standard.md) を使う。
 
 ```md
 ---

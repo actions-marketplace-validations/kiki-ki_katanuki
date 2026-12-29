@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -61,7 +62,7 @@ func TestFix(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out, errOut := run(t, "", "fix", file)
-	if code != 1 || !strings.Contains(out, "ask") || !strings.Contains(errOut, "1 か所を直した。残りは 1 か所") {
+	if code != 1 || !strings.Contains(out, "ask") || !strings.Contains(errOut, "1 か所を直した。残りは 1 か所\nask: ") {
 		t.Errorf("exit %d: %s%s", code, out, errOut)
 	}
 	got, err := os.ReadFile(file)
@@ -110,6 +111,43 @@ func TestFixChain(t *testing.T) {
 	}
 }
 
+func TestChanged(t *testing.T) {
+	useRules(t, "- 右 → 左\n")
+	git := func(args ...string) {
+		t.Helper()
+		args = append([]string{"-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"}, args...)
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	write := func(file, text string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.md", "右の一。\n\n右の二。\n\n右の三。\n")
+	if code, _, _ := run(t, "", "check", "--changed", "."); code != 2 {
+		t.Errorf("outside git: exit %d", code)
+	}
+	git("init", "-q")
+	git("add", "a.md")
+	git("commit", "-qm", "a")
+	if code, out, _ := run(t, "", "check", "--changed", "a.md"); code != 0 || out != "" {
+		t.Errorf("unchanged: exit %d: %s", code, out)
+	}
+	write("a.md", "右の一。\n\n右の新しい二。\n\n右の三。\n")
+	write("new.md", "右。\n")
+	if code, _, errOut := run(t, "", "fix", "--changed", "a.md", "new.md"); code != 0 {
+		t.Errorf("exit %d: %s", code, errOut)
+	}
+	got, _ := os.ReadFile("a.md")
+	fresh, _ := os.ReadFile("new.md")
+	if want := "右の一。\n\n左の新しい二。\n\n右の三。\n"; string(got) != want || string(fresh) != "左。\n" {
+		t.Errorf("got %q and %q", got, fresh)
+	}
+}
+
 func TestHelp(t *testing.T) {
 	if code, out, _ := run(t, "", "check", "--help"); code != 0 || out != usage {
 		t.Errorf("exit %d: %s", code, out)
@@ -120,7 +158,7 @@ func TestErrors(t *testing.T) {
 	for _, args := range [][]string{
 		{}, {"unknown"}, {"check"}, {"check", "no-such-file.md"}, {"check", "-e", "矢印なし", "-"},
 		{"check", "-e", "{{X}}する → {{X}}", "-"}, {"check", "-e", "{{X:動詞}}こと → {{X}}", "-"}, {"check", "-e", "確認する → {{Y}}する", "-"}, {"rules", "存在しない語"},
-		{"check", "-e", "{{x:サ変}}を行う → {{x}}する", "-"}, {"check", "-e", "{{X:サ変}}を行う → {{x}}する", "-"}, {"check", "--unknown", "-"},
+		{"check", "-e", "{{x:サ変}}を行う → {{x}}する", "-"}, {"check", "-e", "{{X:サ変}}を行う → {{x}}する", "-"}, {"check", "--unknown", "-"}, {"check", "--changed", "-"}, {"find", "-e", "右 → 左", "右", "-"},
 	} {
 		if code, out, errOut := run(t, "", args...); code != 2 || errOut == "" {
 			t.Errorf("%v: exit %d: %s%s", args, code, out, errOut)

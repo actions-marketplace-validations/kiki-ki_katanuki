@@ -6,8 +6,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/kiki-ki/katanuki/internal/kata"
 	"github.com/kiki-ki/katanuki/internal/morph"
+	"github.com/kiki-ki/katanuki/internal/rule"
+)
+
+// Kinds of holes.
+const (
+	action = "action" // a noun that する turns into a verb
+	noun   = "noun"
+	number = "number"
 )
 
 type element struct {
@@ -22,46 +29,39 @@ type target struct {
 }
 
 type pattern struct {
-	rule kata.Rule
+	rule rule.Rule
 	from []element
 	to   []target
 }
 
 var (
-	hole = regexp.MustCompile(`\{\{([A-Z]+)(?::([^}]+))?\}\}`)
+	hole = regexp.MustCompile(`<(([^<>]*?)\d*)>`)
 	// samples stand in for holes while the rule itself is analyzed.
-	samples = map[string][]string{"サ変": {"調査", "検討"}, "名詞": {"部署", "都市"}, "数": {"20", "30"}}
+	samples = map[string][]string{action: {"調査", "検討"}, noun: {"部署", "都市"}, number: {"20", "30"}}
 )
 
-func (e *Engine) compile(r kata.Rule) (pattern, error) {
+func (e *Engine) compile(r rule.Rule, wording string) (pattern, error) {
 	p := pattern{rule: r}
-	kinds := map[string]string{}
-	used := map[string]int{}
+	used := map[string]string{} // the sample for each hole
+	count := map[string]int{}
 	var filled strings.Builder
 	at, holes := 0, map[int]element{}
-	for _, m := range hole.FindAllStringSubmatchIndex(r.From, -1) {
-		name := r.From[m[2]:m[3]]
-		if m[4] < 0 {
-			return p, fmt.Errorf("{{%s}} に種類がない。{{%s:サ変}} のように書く", name, name)
-		}
-		kind := r.From[m[4]:m[5]]
+	for _, m := range hole.FindAllStringSubmatchIndex(wording, -1) {
+		name, kind := wording[m[2]:m[3]], wording[m[4]:m[5]]
 		if samples[kind] == nil {
-			return p, fmt.Errorf("{{%s:%s}} の種類は使えない。使えるのは、サ変、名詞、数", name, kind)
+			return p, fmt.Errorf("<%s> は使えない。使えるのは <action>、<noun>、<number>。同じ種類の 2 つ目は <action2> と書く", name)
 		}
-		if used[kind] == len(samples[kind]) || kinds[name] != "" {
-			return p, fmt.Errorf("同じ名前か、同じ種類の穴が多すぎる: %s", r.From)
+		if count[kind] == len(samples[kind]) || used[name] != "" {
+			return p, fmt.Errorf("同じ穴か、同じ種類の穴が多すぎる: %s", wording)
 		}
-		filled.WriteString(r.From[at:m[0]])
+		used[name] = samples[kind][count[kind]]
+		count[kind]++
+		filled.WriteString(wording[at:m[0]])
 		holes[filled.Len()] = element{hole: kind, name: name}
-		filled.WriteString(samples[kind][used[kind]])
-		kinds[name] = kind
-		used[kind]++
+		filled.WriteString(used[name])
 		at = m[1]
 	}
-	filled.WriteString(r.From[at:])
-	if strings.Contains(filled.String(), "{{") {
-		return p, fmt.Errorf("穴を読み取れない。{{X:サ変}} のように、名前を英大文字で書く: %s", r.From)
-	}
+	filled.WriteString(wording[at:])
 	words, err := e.analyzer.Analyze(filled.String())
 	if err != nil {
 		return p, err
@@ -69,41 +69,42 @@ func (e *Engine) compile(r kata.Rule) (pattern, error) {
 	seen := 0
 	for _, w := range words {
 		el := element{word: w}
-		if h, ok := holes[w.Start]; ok {
-			if !slices.Contains(samples[h.hole], w.Surface) {
-				return p, fmt.Errorf("穴の境目を読み取れない: %s", r.From)
-			}
+		if h, ok := holes[w.Start]; ok && slices.Contains(samples[h.hole], w.Surface) {
 			el = h
 			seen++
 		}
 		p.from = append(p.from, el)
 	}
 	if len(p.from) == 0 || seen != len(holes) {
-		return p, fmt.Errorf("穴の境目を読み取れない: %s", r.From)
+		return p, fmt.Errorf("穴の境目を読み取れない: %s", wording)
 	}
-	for _, to := range r.To {
-		bad := ""
-		sample := hole.ReplaceAllStringFunc(to, func(s string) string {
-			kind := kinds[hole.FindStringSubmatch(s)[1]]
-			if kind == "" {
-				bad = s
-				return s
-			}
-			return samples[kind][0]
-		})
-		if bad == "" && strings.Contains(sample, "{{") {
-			bad = to
-		}
-		if bad != "" {
-			return p, fmt.Errorf("左側にない穴を使っている: %s", bad)
-		}
-		words, err := e.analyzer.Analyze(sample)
+	for _, to := range r.Replace {
+		t, err := e.target(to, used)
 		if err != nil {
 			return p, err
 		}
-		p.to = append(p.to, target{to, words[len(words)-1]})
+		p.to = append(p.to, t)
 	}
 	return p, nil
+}
+
+func (e *Engine) target(text string, used map[string]string) (target, error) {
+	unknown := ""
+	sample := hole.ReplaceAllStringFunc(text, func(s string) string {
+		name := hole.FindStringSubmatch(s)[1]
+		if used[name] == "" {
+			unknown = s
+		}
+		return used[name]
+	})
+	if unknown != "" {
+		return target{}, fmt.Errorf("match にない穴を使っている: %s", unknown)
+	}
+	words, err := e.analyzer.Analyze(sample)
+	if err != nil {
+		return target{}, err
+	}
+	return target{text, words[len(words)-1]}, nil
 }
 
 func same(pattern, text morph.Token) bool {
@@ -144,7 +145,7 @@ func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
 				last := ts[end-1]
 				// する proves that the noun before it is a verbal one, even if the dictionary lacks it.
 				proven := last.IsNoun() && e+1 < len(p.from) && p.from[e+1].word.Base == "する"
-				if el.hole == "サ変" && last.Sub != "サ変接続" && !proven || el.hole == "名詞" && !last.IsNoun() {
+				if el.hole == action && last.Sub != "サ変接続" && !proven || el.hole == noun && !last.IsNoun() {
 					continue
 				}
 				if walk(e+1, end) {
@@ -189,7 +190,7 @@ func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
 
 func fits(kind string, t morph.Token, first bool) bool {
 	switch kind {
-	case "数":
+	case number:
 		return t.POS == "名詞" && t.Sub == "数"
 	default:
 		return t.IsNoun() && t.Sub != "非自立" && t.Sub != "代名詞" || first && t.POS == "接頭詞"

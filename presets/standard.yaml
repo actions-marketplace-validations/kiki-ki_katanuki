@@ -1,0 +1,76 @@
+version: 1
+
+# どの分野の文書にも当てはまる、文の組み立て方の規則だけを置く。
+# 文化審議会建議「公用文作成の考え方」（令和 4 年）Ⅱ-5 ウをもとに、同じ形の言い方を足している。
+# https://www.bunka.go.jp/seisaku/bunkashingikai/kokugo/hokoku/pdf/93731901_01.pdf
+
+rules:
+  verbose-dekiru:
+    match:
+      - <action>することができる
+      - <action>することが可能な
+      - <action>することが可能である
+      - <action>が可能な
+      - <action>が可能である
+    replace: <action>できる
+    examples:
+      - {from: 利用することができなかった, to: 利用できなかった}
+      - {from: 利用することが可能な機能, to: 利用できる機能}
+      - {from: 利用することが可能であれば, to: 利用できれば}
+      - {from: 利用が可能な機能, to: 利用できる機能}
+      - {from: 利用が可能であれば, to: 利用できれば}
+
+  verbose-dekimasu:
+    match:
+      - <action>することが可能です
+      - <action>が可能です
+    replace: <action>できます
+    examples:
+      - {from: 利用することが可能です, to: 利用できます}
+      - {from: 利用が可能です, to: 利用できます}
+
+  verbose-dekiru-youni-naru:
+    match:
+      - <action>することが可能になる
+      - <action>が可能になる
+    replace: <action>できるようになる
+    examples:
+      - {from: 利用することが可能になった, to: 利用できるようになった}
+      - {from: 利用が可能になった, to: 利用できるようになった}
+
+  verbose-okonau:
+    match: <action>を行う
+    replace: <action>する
+    examples:
+      - {from: 動作確認を行えば分かる, to: 動作確認すれば分かる}
+
+  verbose-jisshi:
+    match: <action>を実施する
+    replace: <action>する
+    examples:
+      - {from: 調査を実施した, to: 調査した}
+
+  duplicate-approximation:
+    match: 約<number>名くらい
+    replace: [約<number>名, <number>名くらい]
+    examples:
+      - {from: 約20名くらい来た, to: 約20名来た}
+
+  duplicate-ordinal-time:
+    match: 第<number>回目
+    replace: [第<number>回, <number>回目]
+    examples:
+      - {from: 第3回目の会議, to: 3回目の会議}
+
+  duplicate-ordinal-day:
+    match: 第<number>日目
+    replace: [第<number>日, <number>日目]
+    examples:
+      - {from: 第3日目の朝, to: 3日目の朝}
+
+  duplicate-each:
+    match: [各<noun>ごとに, 各<noun>毎に]
+    replace: [各<noun>で, <noun>ごとに]
+    examples:
+      - {from: 各部署ごとに決める, to: 部署ごとに決める}
+      - {from: 各部署毎に決める, to: 部署ごとに決める}

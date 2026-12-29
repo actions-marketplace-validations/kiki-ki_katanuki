@@ -1,6 +1,6 @@
 {
   "name": "katanuki",
-  "description": "日本語の言い回しを、決めた型にそろえる",
+  "description": "日本語の言い回しを、決めた規則にそろえる",
   "version": "0.0.0",
   "author": { "name": "kiki-ki" }
 }

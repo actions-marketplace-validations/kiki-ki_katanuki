@@ -5,26 +5,31 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kiki-ki/katanuki/internal/kata"
 	"github.com/kiki-ki/katanuki/internal/morph"
+	"github.com/kiki-ki/katanuki/internal/rule"
 )
 
-func newEngine(t *testing.T, rules ...string) *Engine {
+func newEngine(t *testing.T, inline ...string) *Engine {
 	t.Helper()
+	var rules []rule.Rule
+	for _, s := range inline {
+		// An inline rule cannot ask, so the tests mark a question with ？.
+		if match, ask, ok := strings.Cut(s, ": ？"); ok {
+			rules = append(rules, rule.Rule{Match: []string{match}, Ask: ask})
+			continue
+		}
+		r, err := rule.ParseInline(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rules = append(rules, r)
+	}
 	a, err := morph.New()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.Close)
-	var parsed []kata.Rule
-	for _, s := range rules {
-		r, err := kata.ParseRule(s)
-		if err != nil {
-			t.Fatal(err)
-		}
-		parsed = append(parsed, r)
-	}
-	e, err := New(a, parsed)
+	e, err := New(a, rules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,20 +60,20 @@ func TestInflection(t *testing.T) {
 		"検討する 検討した 検討して 検討しない 検討します 検討すれば 検討しよう 検討しろ 検討される 検討させる 検討せず 検討できる 検討したら 検討しながら 検討したい 検討しなければ 検討されました 検討できない 検討しちゃう 検討しとく 検討しまい",
 	} {
 		forms := strings.Fields(want)
-		to := newEngine(t, "確認する → "+forms[0])
+		to := newEngine(t, "確認する: "+forms[0])
 		for i, source := range from {
 			// The words around the verb decide its form, so keep them.
 			for _, frame := range []string{"結果を%。", "%と、次に進む。"} {
 				in, out := strings.Replace(frame, "%", source, 1), strings.Replace(frame, "%", forms[i], 1)
 				if got, _ := Apply(in, check(t, to, in)); got != out {
-					t.Errorf("%s → %s: got %s, want %s", in, forms[0], got, out)
+					t.Errorf("%s: %s: got %s, want %s", in, forms[0], got, out)
 				}
 			}
 			// From every kind of verb back to サ変.
 			if slices.Contains([]string{"確認できる", "確認できない", "確認しまい"}, source) || forms[0] == "検討する" {
 				continue
 			}
-			back := newEngine(t, forms[0]+" → 検証する")
+			back := newEngine(t, forms[0]+": 検証する")
 			in, out := "結果を"+forms[i]+"。", "結果を"+strings.Replace(source, "確認", "検証", 1)+"。"
 			if got, _ := Apply(in, check(t, back, in)); got != out && got != in {
 				t.Errorf("back: %s: got %s, want %s", in, got, out)
@@ -81,8 +86,8 @@ func TestInflection(t *testing.T) {
 
 func TestActions(t *testing.T) {
 	e := newEngine(t,
-		"確認する → 確かめる", "{{X:サ変}}を行う → {{X}}する", "変更する → 変える", "{{X:サ変}}することができる → {{X}}できる",
-		"{{X:サ変}}が可能である → {{X}}できる", "アジェンダ → 議題", "進捗する → はかどる / 順調に進む", "早めに → ？いつまでか", "約{{N:数}}名くらい → 約{{N}}名")
+		"確認する: 確かめる", "<action>を行う: <action>する", "変更する: 変える", "<action>することができる: <action>できる",
+		"<action>が可能である: <action>できる", "アジェンダ: 議題", "進捗する: [はかどる, 順調に進む]", "早めに: ？いつまでか", "約<number>名くらい: 約<number>名")
 	for _, c := range []struct {
 		in     string
 		action Action
@@ -142,7 +147,7 @@ func TestActions(t *testing.T) {
 
 func TestUnknownWords(t *testing.T) {
 	for _, word := range []string{"サインイン", "ログイン", "デプロイ", "コミット", "プルダウン", "リファクタリング", "オンボーディング", "確認", "申請"} {
-		e := newEngine(t, word+"する → 直す", "{{X:サ変}}することができる → {{X}}できる")
+		e := newEngine(t, word+"する: 直す", "<action>することができる: <action>できる")
 		for _, frame := range []string{"%します。", "社員番号とパスワードで%します。", "画面から%した人", "先に%しない。", "新しいアプリに%すれば、使える。", "3回%した。"} {
 			in := strings.Replace(frame, "%", word, 1)
 			if found := check(t, e, in); len(found) != 1 {
@@ -150,7 +155,7 @@ func TestUnknownWords(t *testing.T) {
 			}
 		}
 		in := "社員は" + word + "することができます。"
-		if got, _ := Apply(in, check(t, newEngine(t, "{{X:サ変}}することができる → {{X}}できる"), in)); got != "社員は"+word+"できます。" {
+		if got, _ := Apply(in, check(t, newEngine(t, "<action>することができる: <action>できる"), in)); got != "社員は"+word+"できます。" {
 			t.Errorf("%s: got %s", in, got)
 		}
 	}

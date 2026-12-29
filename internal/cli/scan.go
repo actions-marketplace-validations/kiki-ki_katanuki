@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,7 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kiki-ki/katanuki/internal/engine"
-	"github.com/kiki-ki/katanuki/internal/kata"
+	"github.com/kiki-ki/katanuki/internal/rule"
 )
 
 // parseFlags lets flags follow file names, which the flag package does not.
@@ -31,29 +30,6 @@ func parseFlags(flags *flag.FlagSet, args []string) (rest []string, err error) {
 	}
 }
 
-type result struct {
-	File        string        `json:"file"`
-	Line        int           `json:"line"`
-	Column      int           `json:"column"`
-	Action      engine.Action `json:"action"`
-	Text        string        `json:"text"`
-	Suggestions []string      `json:"suggestions,omitempty"`
-	Ask         string        `json:"ask,omitempty"`
-	Note        string        `json:"note,omitempty"`
-	Topic       string        `json:"topic,omitempty"`
-	Why         string        `json:"why,omitempty"`
-}
-
-// nextSteps are shown with the findings, where the reader needs them.
-var nextSteps = []struct {
-	action engine.Action
-	step   string
-}{
-	{engine.Fix, "katanuki fix で直る"},
-	{engine.Suggest, "前後を読んで候補から選ぶ。どれも合わなければ直さない"},
-	{engine.Ask, "答えが文書になければ、推測で書かずに書き手へ聞く"},
-}
-
 func (a *app) scan(command string, args []string) (bool, error) {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -64,7 +40,7 @@ func (a *app) scan(command string, args []string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("オプションを読み取れない: %w", err)
 	}
-	var rule kata.Rule
+	var only *rule.Rule
 	switch {
 	case command == "find" && *expr != "":
 		return false, errors.New("find では -e を使えない")
@@ -72,14 +48,16 @@ func (a *app) scan(command string, args []string) (bool, error) {
 		if len(paths) == 0 {
 			return false, errors.New("探す語がない")
 		}
-		rule, paths = kata.Rule{From: paths[0]}, paths[1:]
+		only, paths = &rule.Rule{Match: paths[:1]}, paths[1:]
 	case *expr != "":
-		if rule, err = kata.ParseRule(*expr); err != nil {
-			return false, err
+		r, err := rule.ParseInline(*expr)
+		if err != nil {
+			return false, fmt.Errorf("-e: %w", err)
 		}
+		only = &r
 	}
-	if rule.From != "" {
-		if a.one, err = a.compile([]kata.Rule{rule}); err != nil {
+	if only != nil {
+		if a.one, err = a.compile([]rule.Rule{*only}); err != nil {
 			return false, err
 		}
 	}
@@ -95,7 +73,7 @@ func (a *app) scan(command string, args []string) (bool, error) {
 	for _, file := range files {
 		found, n, err := a.scanFile(file, command == "fix", *changed)
 		if err != nil {
-			return false, fmt.Errorf("%s: %w", file, err)
+			return false, err
 		}
 		results, fixed = append(results, found...), fixed+n
 	}
@@ -131,21 +109,23 @@ func (a *app) scanFile(file string, fix, changed bool) (results []result, fixed 
 	if err != nil {
 		return nil, 0, err
 	}
-	check := func() ([]engine.Finding, error) { return e.Check(source, markdown) }
+	lines := everyLine
 	if changed {
-		lines, err := changedLines(file)
-		if err != nil {
+		if lines, err = changedLines(file); err != nil {
 			return nil, 0, err
 		}
-		// A safe rewrite never adds or removes a line, so the numbers stay valid.
-		check = func() ([]engine.Finding, error) {
-			found, err := e.Check(source, markdown)
-			return slices.DeleteFunc(found, func(f engine.Finding) bool {
-				first, _ := engine.Position(source, f.Start)
-				last, _ := engine.Position(source, f.End)
-				return !lines.overlap(first, last)
-			}), err
+	}
+	// A safe rewrite never adds or removes a line, so lines stays valid after one.
+	check := func() ([]engine.Finding, error) {
+		found, err := e.Check(source, markdown)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", file, err)
 		}
+		return slices.DeleteFunc(found, func(f engine.Finding) bool {
+			first, _ := engine.Position(source, f.Start)
+			last, _ := engine.Position(source, f.End)
+			return !lines.overlap(first, last)
+		}), nil
 	}
 	found, err := check()
 	if err != nil {
@@ -171,42 +151,9 @@ func (a *app) scanFile(file string, fix, changed bool) (results []result, fixed 
 	}
 	for _, f := range found {
 		line, column := engine.Position(source, f.Start)
-		results = append(results, result{file, line, column, f.Action, f.Text, f.Suggestions, f.Rule.Ask, f.Note, f.Rule.Topic, f.Rule.Why})
+		results = append(results, result{file, line, column, f.Action, f.Text, f.Suggestions, f.Rule.Ask, f.Note, f.Rule.ID})
 	}
 	return results, fixed, nil
-}
-
-func print(w io.Writer, results []result, asJSON bool) error {
-	if asJSON {
-		enc := json.NewEncoder(w)
-		enc.SetEscapeHTML(false)
-		enc.SetIndent("", "  ")
-		return enc.Encode(results)
-	}
-	for _, r := range results {
-		fmt.Fprintln(w, r)
-	}
-	return nil
-}
-
-func (r result) String() string {
-	s := fmt.Sprintf("%s:%d:%d: %s: ", r.File, r.Line, r.Column, r.Action)
-	text := strings.ReplaceAll(r.Text, "\n", "")
-	switch {
-	case r.Ask != "":
-		s += fmt.Sprintf("「%s」: %s", text, r.Ask)
-	case len(r.Suggestions) > 0:
-		s += fmt.Sprintf("「%s」→「%s」", text, strings.Join(r.Suggestions, "」か「"))
-	default:
-		s += text
-	}
-	if r.Note != "" {
-		s += "。" + r.Note
-	}
-	if r.Topic != "" {
-		s += " [" + r.Topic + "]"
-	}
-	return s
 }
 
 func (a *app) read(file string) (string, error) {
@@ -218,7 +165,7 @@ func (a *app) read(file string) (string, error) {
 		b, err = os.ReadFile(file)
 	}
 	if err == nil && !utf8.Valid(b) {
-		err = errors.New("文字コードが UTF-8 ではない")
+		err = fmt.Errorf("%s: 文字コードが UTF-8 ではない", file)
 	}
 	return string(b), err
 }

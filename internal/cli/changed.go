@@ -14,6 +14,8 @@ import (
 // ranges are the first and last lines of each change.
 type ranges [][2]int
 
+var everyLine = ranges{{1, math.MaxInt}}
+
 func (r ranges) overlap(first, last int) bool {
 	for _, x := range r {
 		if first <= x[1] && last >= x[0] {
@@ -45,7 +47,7 @@ func changedLines(file string) (ranges, error) {
 		return nil, err
 	}
 	if tracked == "" {
-		return ranges{{1, math.MaxInt}}, nil
+		return everyLine, nil
 	}
 	diff, err := git("diff", "--unified=0", "--no-color", "--no-ext-diff", "HEAD", "--", path)
 	if err != nil {

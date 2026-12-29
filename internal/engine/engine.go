@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/kiki-ki/katanuki/internal/doc"
-	"github.com/kiki-ki/katanuki/internal/kata"
 	"github.com/kiki-ki/katanuki/internal/morph"
+	"github.com/kiki-ki/katanuki/internal/rule"
 )
 
 type Action string
@@ -28,7 +28,7 @@ type Finding struct {
 	Action      Action
 	Suggestions []string
 	Note        string
-	Rule        kata.Rule
+	Rule        rule.Rule
 }
 
 type Engine struct {
@@ -36,14 +36,16 @@ type Engine struct {
 	patterns []pattern
 }
 
-func New(a *morph.Analyzer, rules []kata.Rule) (*Engine, error) {
+func New(a *morph.Analyzer, rules []rule.Rule) (*Engine, error) {
 	e := &Engine{analyzer: a}
 	for _, r := range rules {
-		p, err := e.compile(r)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", cmp.Or(r.Place, r.From), err)
+		for _, wording := range r.Match {
+			p, err := e.compile(r, wording)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", cmp.Or(r.Place, wording), err)
+			}
+			e.patterns = append(e.patterns, p)
 		}
-		e.patterns = append(e.patterns, p)
 	}
 	return e, nil
 }
@@ -102,7 +104,7 @@ func (e *Engine) report(source string, b doc.Block, ts []morph.Token, m match) (
 	case f.Rule.Ask != "":
 		f.Action = Ask
 		return f, nil
-	case len(f.Rule.To) == 0:
+	case len(f.Rule.Replace) == 0:
 		f.Action = Found
 		return f, nil
 	}

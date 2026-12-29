@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kiki-ki/katanuki/internal/kata"
+	"github.com/kiki-ki/katanuki/internal/rule"
 )
 
 func run(t *testing.T, in string, args ...string) (code int, out, errOut string) {
@@ -22,20 +22,20 @@ func TestStandardExamples(t *testing.T) {
 	if code, out, errOut := run(t, "", "test"); code != 0 {
 		t.Fatalf("exit %d: %s%s", code, out, errOut)
 	}
-	rules, err := kata.Load(".")
+	rules, err := rule.Load(".")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range rules {
-		if len(r.Examples) == 0 {
-			t.Errorf("%s: no example", r.Place)
+		if len(r.Examples) < len(r.Match) {
+			t.Errorf("%s: a wording has no example", r.Place)
 		}
 	}
 }
 
 // The example in the guide has to be one that agents can copy.
 func TestSkillExample(t *testing.T) {
-	_, example, _ := strings.Cut(skill, "```md\n")
+	_, example, _ := strings.Cut(guide, "```yaml\n")
 	example, _, _ = strings.Cut(example, "```")
 	useRules(t, example)
 	if code, out, errOut := run(t, "", "test"); code != 0 {
@@ -46,16 +46,13 @@ func TestSkillExample(t *testing.T) {
 func useRules(t *testing.T, rules string) {
 	t.Helper()
 	t.Chdir(t.TempDir())
-	if err := os.Mkdir(".katanuki", 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(".katanuki/a.md", []byte(rules), 0o644); err != nil {
+	if err := os.WriteFile(rule.File, []byte(rules), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestFix(t *testing.T) {
-	useRules(t, "---\nextends: standard\n---\n- 早めに → ？いつまでか\n")
+	useRules(t, "version: 1\nextends: standard\nrules:\n  soon: {match: 早めに, ask: いつまでか}\n")
 	file := "a.md"
 	source := "# 題\r\n\r\n調査を行った。  \r\n`調査を行う`\t早めに出す。\r\n"
 	if err := os.WriteFile(file, []byte(source), 0o600); err != nil {
@@ -87,7 +84,7 @@ func TestStdin(t *testing.T) {
 	if code, _, _ := run(t, "確認が要る。", "find", "確認する", "-"); code != 1 {
 		t.Errorf("find without a match: exit %d", code)
 	}
-	code, out, _ := run(t, "確認した。", "check", "-", "--json", "-e", "確認する → 確かめる")
+	code, out, _ := run(t, "確認した。", "check", "-", "--json", "-e", "確認する: 確かめる")
 	var results []result
 	if err := json.Unmarshal([]byte(out), &results); err != nil || code != 1 || len(results) != 1 || results[0].Suggestions[0] != "確かめ" {
 		t.Errorf("json: exit %d: %s", code, out)
@@ -98,11 +95,18 @@ func TestStdin(t *testing.T) {
 }
 
 func TestFixChain(t *testing.T) {
-	useRules(t, "")
+	useRules(t, "version: 1\n")
 	if code, _, _ := run(t, "本文。", "check", "-"); code != 2 {
 		t.Errorf("no rules: exit %d", code)
 	}
-	useRules(t, "- アジェンダ → 議題\n- 議題 → 話題\n- 右 → 左\n- 左 → 右\n")
+	useRules(t, `
+version: 1
+rules:
+  a: {match: アジェンダ, replace: 議題}
+  b: {match: 議題, replace: 話題}
+  c: {match: 右, replace: 左}
+  d: {match: 左, replace: 右}
+`)
 	if code, out, errOut := run(t, "アジェンダを見る。", "fix", "-"); code != 0 || out != "話題を見る。" {
 		t.Errorf("exit %d: %s%s", code, out, errOut)
 	}
@@ -112,7 +116,7 @@ func TestFixChain(t *testing.T) {
 }
 
 func TestChanged(t *testing.T) {
-	useRules(t, "- 右 → 左\n")
+	useRules(t, "version: 1\nrules:\n  a: {match: 右, replace: 左}\n")
 	git := func(args ...string) {
 		t.Helper()
 		args = append([]string{"-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"}, args...)
@@ -157,8 +161,8 @@ func TestHelp(t *testing.T) {
 func TestErrors(t *testing.T) {
 	for _, args := range [][]string{
 		{}, {"unknown"}, {"check"}, {"check", "no-such-file.md"}, {"check", "-e", "矢印なし", "-"},
-		{"check", "-e", "{{X}}する → {{X}}", "-"}, {"check", "-e", "{{X:動詞}}こと → {{X}}", "-"}, {"check", "-e", "確認する → {{Y}}する", "-"}, {"rules", "存在しない語"},
-		{"check", "-e", "{{x:サ変}}を行う → {{x}}する", "-"}, {"check", "-e", "{{X:サ変}}を行う → {{x}}する", "-"}, {"check", "--unknown", "-"}, {"check", "--changed", "-"}, {"find", "-e", "右 → 左", "右", "-"},
+		{"check", "-e", "確認する → 確かめる", "-"}, {"check", "-e", "<verb>こと: <verb>", "-"}, {"check", "-e", "確認する: <action>する", "-"}, {"rules", "存在しない語"},
+		{"check", "-e", "<action>と<action>: <action>", "-"}, {"check", "-e", "確認する: []", "-"}, {"check", "--unknown", "-"}, {"check", "--changed", "-"}, {"find", "-e", "右: 左", "右", "-"},
 	} {
 		if code, out, errOut := run(t, "", args...); code != 2 || errOut == "" {
 			t.Errorf("%v: exit %d: %s%s", args, code, out, errOut)

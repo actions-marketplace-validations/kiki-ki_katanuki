@@ -55,6 +55,10 @@ func (a *Analyzer) Analyze(text string) ([]Token, error) {
 		if t.Base == "*" || t.Base == "" {
 			t.Base = surface
 		}
+		// ある in である inflects as the verb does.
+		if t.POS == "助動詞" && t.Base == "ある" {
+			t.POS = "動詞"
+		}
 		t.Start = pos + strings.Index(text[pos:], surface)
 		t.End = t.Start + len(surface)
 		pos = t.End

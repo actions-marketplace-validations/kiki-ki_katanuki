@@ -80,8 +80,12 @@ func risk(ts []morph.Token, m match, output string) string {
 	i := m.start
 	first, last := ts[i], ts[m.end-1]
 	noun := func(k int) bool { return k >= 0 && k < len(ts) && ts[k].IsNoun() }
-	// A noun with a particle, as in 調査を行う, takes modifiers that a verb does not.
-	nominal := first.POS == "名詞" && slices.ContainsFunc(ts[i:m.end], func(t morph.Token) bool { return t.POS == "助詞" && t.Surface == "を" })
+	// A noun with a particle, as in 調査を行う and 調査が可能だ, takes modifiers that a verb does not.
+	nominal := false
+	if k := slices.IndexFunc(ts[i:m.end], func(t morph.Token) bool { return !t.IsNoun() }); k > 0 {
+		after := ts[i+k]
+		nominal = after.POS == "助詞" && (after.Surface == "を" || after.Surface == "が")
+	}
 	if first.POS == "接頭詞" && (first.Surface == "ご" || first.Surface == "お") {
 		return "敬語の形が崩れる"
 	}

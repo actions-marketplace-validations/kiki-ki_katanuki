@@ -9,6 +9,7 @@
 ユーザーが言葉づかいの決まりを示したら、プロジェクトの `katanuki.yaml` に次の形で足し、`katanuki test` を通す。
 
 ```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kiki-ki/katanuki/main/katanuki.schema.json
 version: 1
 extends: standard
 

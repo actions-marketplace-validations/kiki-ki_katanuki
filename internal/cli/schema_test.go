@@ -1,0 +1,89 @@
+package cli
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/kiki-ki/katanuki/presets"
+)
+
+func TestSchemaAgreesWithLoader(t *testing.T) {
+	schema, err := jsonschema.NewCompiler().Compile("../../katanuki.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const rules = "version: 1\nrules:\n  a: "
+	for text, valid := range map[string]bool{
+		string(presets.Standard):    true,
+		yamlExample(guide):          true,
+		yamlExample(string(readme)): true,
+
+		"version: 1\nextends: standard":                    true,
+		"version: 1\nextends: [standard]\nrules: {}":       true,
+		rules + "{match: A, replace: B}":                   true,
+		rules + "{match: [A, B], replace: [C, D]}":         true,
+		rules + "{match: A, ask: B, except: [C]}":          true,
+		rules + "{match: <noun>と<noun2>, replace: <noun>}": true,
+		rules + "{match: A, replace: B, examples: []}":     true,
+
+		"":                              false,
+		"version: 1":                    false,
+		"version: 2\nextends: standard": false,
+		"extends: standard":             false,
+		"version: 1\nextends: []":       false,
+		"version: 1\nextends: standard\nrule: {}":                            false,
+		"version: 1\nrules: []":                                              false,
+		rules + "true":                                                       false,
+		rules + "B":                                                          false,
+		rules + "[A, B]":                                                     false,
+		rules + "{replace: B}":                                               false,
+		rules + "{match: A}":                                                 false,
+		rules + "{match: A, replace: B, ask: C}":                             false,
+		rules + "{match: A, replace: ''}":                                    false,
+		rules + "{match: ' ', replace: B}":                                   false,
+		rules + "{match: A, replace: []}":                                    false,
+		rules + "{match: A, replace: [B, [C]]}":                              false,
+		rules + "{match: A, replace: 20}":                                    false,
+		rules + "{match: 20, replace: A}":                                    false,
+		rules + "{match: A, replace: \"B\\nC\"}":                             false,
+		rules + "{match: \"A\\nB\", replace: C}":                             false,
+		rules + "{match: A, ask: 20}":                                        false,
+		rules + "{match: A, ask: ' '}":                                       false,
+		rules + "{match: A, replace: B, exept: C}":                           false,
+		rules + "{match: A, replace: B, except: []}":                         false,
+		rules + "{match: A, replace: B, examples: C}":                        false,
+		rules + "{match: A, replace: B, examples: [{from: A}]}":              false,
+		rules + "{match: A, replace: B, examples: [{from: A, to: B, x: C}]}": false,
+		rules + "{match: A, replace: B, examples: [{from: 1, to: B}]}":       false,
+		rules + "{match: <verb>する, replace: B}":                              false,
+		rules + "{match: A, replace: <verb>}":                                false,
+		"version: 1\nrules:\n  用語: {match: A, replace: B}":                   false,
+		"version: 1\nrules:\n  a_b: {match: A, replace: B}":                  false,
+	} {
+		var value any
+		if err := yaml.Unmarshal([]byte(text), &value); err != nil {
+			t.Fatalf("%q: %v", text, err)
+		}
+		if err := schema.Validate(value); (err == nil) != valid {
+			t.Errorf("schema: %q: valid should be %v: %v", text, valid, err)
+		}
+		useRules(t, text)
+		if code, _, errOut := run(t, "", "test"); (code == 0) != valid {
+			t.Errorf("loader: %q: valid should be %v: exit %d: %s", text, valid, code, errOut)
+		}
+	}
+}
+
+func yamlExample(markdown string) string {
+	_, example, _ := strings.Cut(markdown, "```yaml\n")
+	example, _, _ = strings.Cut(example, "```")
+	return example
+}

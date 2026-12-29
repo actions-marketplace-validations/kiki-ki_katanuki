@@ -34,9 +34,7 @@ func TestStandardExamples(t *testing.T) {
 }
 
 func TestGuideExampleWorksAsIs(t *testing.T) {
-	_, example, _ := strings.Cut(guide, "```yaml\n")
-	example, _, _ = strings.Cut(example, "```")
-	useRules(t, example)
+	useRules(t, yamlExample(guide))
 	if code, out, errOut := run(t, "", "test"); code != 0 {
 		t.Errorf("exit %d: %s%s", code, out, errOut)
 	}

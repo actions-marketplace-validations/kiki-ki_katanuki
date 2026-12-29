@@ -45,6 +45,7 @@ katanuki find '確認する' docs/     # 活用も含めて探す
 何も置かなければ、分野を問わない文型だけの [標準の規則](presets/standard.yaml) を使う。足したり変えたりするときは、プロジェクトのルートに `katanuki.yaml` を置く。
 
 ```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kiki-ki/katanuki/main/katanuki.schema.json
 version: 1
 extends: standard # 同じ形式のファイルへの相対パスも書ける
 
@@ -71,7 +72,7 @@ rules:
   verbose-jisshi: false # extends した規則を外す
 ```
 
-`<action>` は、合った語がそのまま入る変数。ほかに `<noun>`（名詞）と `<number>`（数）がある。`match`、`except`、`extends` もリストで書ける。
+`<action>` は、合った語がそのまま入る変数。ほかに `<noun>`（名詞）と `<number>`（数）がある。`match`、`except`、`extends` もリストで書ける。1 行目を書いておくと、VS Code などのエディタで補完と検査が効く。
 
 ## 制約
 

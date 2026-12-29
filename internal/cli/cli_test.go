@@ -27,14 +27,65 @@ func TestStandardExamples(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range rules {
-		if len(r.Examples) < len(r.Match) {
+		if r.Ask == "" && len(r.Examples) < len(r.Match) {
 			t.Errorf("%s: a wording has no example", r.Place)
 		}
 	}
 }
 
-func TestGuideExampleWorksAsIs(t *testing.T) {
-	useRules(t, yamlExample(guide))
+func TestStandardAsksAboutEveryWording(t *testing.T) {
+	rules, err := rule.Load(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rules {
+		if r.Ask == "" {
+			continue
+		}
+		for _, wording := range r.Match {
+			if _, out, _ := run(t, "使え"+wording+"。", "check", "-"); !strings.Contains(out, "["+r.ID+"]") {
+				t.Errorf("%s: 使え%s is not found: %s", r.ID, wording, out)
+			}
+		}
+	}
+}
+
+func TestStandardDoubleNegative(t *testing.T) {
+	for text, want := range map[string]bool{
+		"難しくないわけではない。":   true,
+		"使えないわけではありません。": true,
+		"使わないわけでもなく、":    true,
+		"使わないわけにはいかない。":  true,
+		"できないことはない。":     true,
+		"できないこともありません。":  true,
+		"壊れないとは限らない。":    true,
+		"安全でないとは言えません。":  true,
+		"動かないはずがない。":     true,
+		"使わないではいられない。":   true,
+		"難しくなくはない。":      true,
+		"使えなくもなかった。":     true,
+		"壊れないとは限らなかった。":  true,
+		"安全でないとは言えなかった。": true,
+		"使わないではいられなかった。": true,
+		"確認しなければならない。":   false,
+		"使わないこともある。":     false,
+		"問題がないことは確認した。":  false,
+		"数は少なくはない。":      false,
+		"使わないとは言った。":     false,
+	} {
+		_, out, _ := run(t, text, "check", "-")
+		if got := strings.Contains(out, "[double-negative]"); got != want {
+			t.Errorf("%s: got %v: %s", text, got, out)
+		}
+	}
+}
+
+func TestReadmeExampleWorksAsIs(t *testing.T) {
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	useRules(t, yamlExample(string(readme)))
 	if code, out, errOut := run(t, "", "test"); code != 0 {
 		t.Errorf("exit %d: %s%s", code, out, errOut)
 	}
@@ -68,6 +119,41 @@ func TestFix(t *testing.T) {
 	}
 	if info, _ := os.Stat(file); info.Mode().Perm() != 0o600 {
 		t.Errorf("mode changed to %v", info.Mode())
+	}
+}
+
+func TestFindingsFollowTheOrderOfTheText(t *testing.T) {
+	useRules(t, "version: 1\nstyle: {tone: plain}\nrules:\n  a: {match: 早めに, ask: いつまでか}\n")
+	_, out, _ := run(t, "使います。\n早めに使う。\n", "check", "-")
+	if !strings.HasPrefix(out, "-:1:1: revise") || !strings.Contains(out, "\n-:2:1: ask") {
+		t.Errorf("out of order: %s", out)
+	}
+}
+
+func TestSkillPointsToTheSchemaOfItsVersion(t *testing.T) {
+	for version, ref := range map[string]string{"1.2.3": "v1.2.3", "v1.2.3-4-gabcdef0": "main", "1.2.4-SNAPSHOT-abcdef0": "main", "dev": "main"} {
+		var out bytes.Buffer
+		Run([]string{"--skill"}, version, strings.NewReader(""), &out, &out)
+		if want := "/katanuki/" + ref + "/katanuki.schema.json"; !strings.Contains(out.String(), want) {
+			t.Errorf("%s: no %s", version, want)
+		}
+	}
+}
+
+func TestStyle(t *testing.T) {
+	useRules(t, "version: 1\nstyle: {tone: auto, max-sentence-length: 40}\n")
+	source := "使います。直します。\n確かめる。" + strings.Repeat("あ", 40) + "です。\n"
+	code, out, errOut := run(t, source, "check", "-")
+	want := "-:2:1: revise: 「確かめる。」: 文体をこの文書の「です・ます」にそろえられないか [style.tone]\n" +
+		"-:2:6: revise: 「" + strings.Repeat("あ", 30) + "…」: 43 字ある。40 字までに分けられないか [style.max-sentence-length]\n"
+	if code != 1 || out != want || !strings.HasPrefix(errOut, "revise: ") {
+		t.Errorf("exit %d: %s%s", code, out, errOut)
+	}
+	if code, out, _ := run(t, source, "fix", "-"); code != 1 || out != source {
+		t.Errorf("fix: exit %d: %s", code, out)
+	}
+	if code, _, _ := run(t, source, "check", "-", "-e", "右: 左"); code != 0 {
+		t.Errorf("-e replaces the style too: exit %d", code)
 	}
 }
 

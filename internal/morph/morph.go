@@ -15,9 +15,23 @@ type Token struct {
 	Start, End                                   int
 }
 
-func (t Token) Inflects() bool { return t.POS == "動詞" || t.POS == "形容詞" }
+func (t Token) Inflects() bool {
+	return t.POS == "動詞" || t.InflectsAsAdjective()
+}
+
+func (t Token) InflectsAsAdjective() bool {
+	return t.POS == "形容詞" || t.POS == "助動詞" && t.Base == "ない"
+}
 
 func (t Token) IsNoun() bool { return t.POS == "名詞" }
+
+func (t Token) IsPolite() bool {
+	return t.POS == "助動詞" && (t.Base == "です" || t.Base == "ます") || t.Surface == "ください" || t.Surface == "下さい"
+}
+
+func (t Token) EndsSentence() bool {
+	return t.POS == "記号" || t.POS == "助詞" && strings.Contains(t.Sub, "終助詞")
+}
 
 type Analyzer struct{ tagger mecab.MeCab }
 

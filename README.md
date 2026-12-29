@@ -3,11 +3,11 @@
 [![Release](https://img.shields.io/github/v/release/kiki-ki/katanuki)](https://github.com/kiki-ki/katanuki/releases)
 [![CI](https://github.com/kiki-ki/katanuki/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kiki-ki/katanuki/actions/workflows/ci.yml)
 
-A linter for Japanese wording that fixes conjugated forms too.
+A linter that proofreads Japanese text.
 
 > *言葉のメンテナンスは、板菓子を針でくり抜く縁日の「[型抜き](https://ja.wikipedia.org/wiki/カタヌキ)」のように、息を詰める作業である。*
 
-日本語の言葉づかいをそろえるリンター。活用に合わせて自動で直す。
+日本語の文章を校正するリンター。
 
 ```sh
 $ katanuki check -e '確認する: 確かめる' docs/
@@ -29,10 +29,11 @@ suggest: 前後を読んで候補から選ぶ。どれも合わなければ直�
 
 - **用語をそろえる**: 「サインイン」と「ログイン」のような揺れを、文書全体でまとめて直す
 - **くどい言い回しを減らす**: 「調査を実施する」を「調査する」にする。標準の規則だけで始められる
+- **読みにくい文に気づく**: 長すぎる文、二重否定、「です・ます」と「だ・である」の混在を示す
 - **曖昧な言葉に気づく**: 「早めに」と書いたら、「いつまでか」と問い返す
 - **エージェントの文章をそろえる**: 書く前に規則を読ませ、書いた後に検査させる
 
-誤字、文の長さ、敬体と常体の混在は、まだ調べない。
+誤字は、まだ調べない。
 
 ## インストール
 
@@ -63,6 +64,10 @@ katanuki find '確認する' docs/     # 活用も含めて探す
 # yaml-language-server: $schema=https://raw.githubusercontent.com/kiki-ki/katanuki/main/katanuki.schema.json
 version: 1
 extends: standard
+
+style:
+  tone: polite # 「です・ます」にそろえる
+  max-sentence-length: 80
 
 rules:
   term-login: # 自動で直す

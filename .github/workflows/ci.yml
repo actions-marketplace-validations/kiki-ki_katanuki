@@ -63,6 +63,27 @@ jobs:
           name: badge
           path: coverage.svg
 
+  katanuki:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The release PR names a version that is not published yet.
+      - uses: $/
+        if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--')
+        with:
+          paths: README.md skills
+      - name: Check that a finding fails the check
+        if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--')
+        run: |
+          mkdir fixture
+          printf '調査を\n行う。\n' > "fixture/with space.md"
+          git add fixture
+          status=0
+          "$RUNNER_TEMP/katanuki" check --changed-since "$GITHUB_SHA^1" fixture || status=$?
+          [ "$status" = 1 ]
+
   badge:
     if: github.event_name == 'push'
     needs: [test]
@@ -109,7 +130,7 @@ jobs:
 
   status-check:
     if: always()
-    needs: [title, test, package, workflows]
+    needs: [title, test, katanuki, package, workflows]
     runs-on: ubuntu-latest
     steps:
       - uses: kiki-ki/actions/status-check@e83b7572eeb1e592c8eea0d52460f87ea66987a5 # v1.0.0

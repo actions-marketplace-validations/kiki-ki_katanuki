@@ -86,6 +86,20 @@ rules:
 
 書ける項目は[スキーマ](katanuki.schema.json)にある。1 行目を書いておくと、エディタで補完と検査が効く。
 
+## CI で使う
+
+プルリクエストで変えた行の指摘だけを、その行に表示する。前からある指摘では失敗しない。
+
+`pull_request` で動く GitHub Actions のジョブで、`actions/checkout` のあとに足す。`actions/checkout` に `ref` は指定しない。
+
+```yaml
+- uses: kiki-ki/katanuki@vX.Y.Z
+  with:
+    paths: docs/
+```
+
+規則は、手元と同じ `katanuki.yaml` で変えられる。
+
 ## 制約
 
 - 意味は判断しない。文脈で意味が変わる言い換えは、`replace` に候補を複数書く

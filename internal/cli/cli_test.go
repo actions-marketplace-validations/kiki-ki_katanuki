@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/kiki-ki/katanuki/internal/kata"
 )
 
 func run(t *testing.T, in string, args ...string) (code int, out, errOut string) {
@@ -20,10 +21,41 @@ func TestStandardExamples(t *testing.T) {
 	if code, out, errOut := run(t, "", "test"); code != 0 {
 		t.Fatalf("exit %d: %s%s", code, out, errOut)
 	}
+	rules, err := kata.Load(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rules {
+		if len(r.Examples) == 0 {
+			t.Errorf("%s: no example", r.Place)
+		}
+	}
+}
+
+// The example in the guide has to be one that agents can copy.
+func TestSkillExample(t *testing.T) {
+	_, example, _ := strings.Cut(skill, "```md\n")
+	example, _, _ = strings.Cut(example, "```")
+	useRules(t, example)
+	if code, out, errOut := run(t, "", "test"); code != 0 {
+		t.Errorf("exit %d: %s%s", code, out, errOut)
+	}
+}
+
+func useRules(t *testing.T, rules string) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir(".katanuki", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(".katanuki/a.md", []byte(rules), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestFix(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "a.md")
+	useRules(t, "---\nextends: standard\n---\n- 早めに → ？いつまでか\n")
+	file := "a.md"
 	source := "# 題\r\n\r\n調査を行った。  \r\n`調査を行う`\t早めに出す。\r\n"
 	if err := os.WriteFile(file, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
@@ -65,17 +97,11 @@ func TestStdin(t *testing.T) {
 }
 
 func TestFixChain(t *testing.T) {
-	t.Chdir(t.TempDir())
-	if err := os.Mkdir(".katanuki", 0o755); err != nil {
-		t.Fatal(err)
-	}
+	useRules(t, "")
 	if code, _, _ := run(t, "本文。", "check", "-"); code != 2 {
 		t.Errorf("no rules: exit %d", code)
 	}
-	rules := "- アジェンダ → 議題\n- 議題 → 話題\n- 右 → 左\n- 左 → 右\n"
-	if err := os.WriteFile(".katanuki/a.md", []byte(rules), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	useRules(t, "- アジェンダ → 議題\n- 議題 → 話題\n- 右 → 左\n- 左 → 右\n")
 	if code, out, errOut := run(t, "アジェンダを見る。", "fix", "-"); code != 0 || out != "話題を見る。" {
 		t.Errorf("exit %d: %s%s", code, out, errOut)
 	}

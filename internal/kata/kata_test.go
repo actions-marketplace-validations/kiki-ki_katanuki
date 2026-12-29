@@ -15,7 +15,7 @@ func TestLoadExtendsStandard(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	own := "---\nextends: standard\n---\n\n## 用語\n\n画面と同じ語を使う。\n\n- アジェンダ → 会議の議題\n- サインインする → ログインする\n  - 除く: シングルサインインする\n  - 例: サインインした → ログインした\n"
+	own := "---\nextends: standard\n---\n\n## 用語\n\n画面と同じ語を使う。\n\n- {{X:サ変}}を行う → {{X}}をする\n- サインインする → ログインする\n  - 除く: シングルサインインする\n  - 例: サインインした → ログインした\n"
 	if err := os.WriteFile(filepath.Join(dir, Dir, "words.md"), []byte(own), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -23,20 +23,20 @@ func TestLoadExtendsStandard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var agenda []string
+	var to []string
 	for _, r := range rules {
-		if r.From == "アジェンダ" {
-			agenda = append(agenda, r.To...)
+		if r.From == "{{X:サ変}}を行う" {
+			to = append(to, r.To...)
 		}
 	}
-	if !slices.Equal(agenda, []string{"会議の議題"}) {
-		t.Errorf("own rule does not replace the standard one: %v", agenda)
+	if !slices.Equal(to, []string{"{{X}}をする"}) {
+		t.Errorf("own rule does not replace the standard one: %v", to)
 	}
 	last := rules[len(rules)-1]
 	if last.Topic != "用語" || last.Why != "画面と同じ語を使う。" || len(last.Except) != 1 || len(last.Examples) != 1 {
 		t.Errorf("got %+v", last)
 	}
-	if !slices.ContainsFunc(rules, func(r Rule) bool { return r.From == "早めに" }) {
+	if !slices.ContainsFunc(rules, func(r Rule) bool { return r.From == "{{X:サ変}}を実施する" }) {
 		t.Error("standard rules are missing")
 	}
 }

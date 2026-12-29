@@ -1,0 +1,76 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func run(t *testing.T, in string, args ...string) (code int, out, errOut string) {
+	t.Helper()
+	var o, e bytes.Buffer
+	code = Run(args, "test", strings.NewReader(in), &o, &e)
+	return code, o.String(), e.String()
+}
+
+func TestStandardExamples(t *testing.T) {
+	if code, out, errOut := run(t, "", "test"); code != 0 {
+		t.Fatalf("exit %d: %s%s", code, out, errOut)
+	}
+}
+
+func TestFix(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "a.md")
+	source := "# 題\r\n\r\n調査を行った。  \r\n`調査を行う`\t早めに出す。\r\n"
+	if err := os.WriteFile(file, []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := run(t, "", "fix", file)
+	if code != 1 || !strings.Contains(out, "ask") || !strings.Contains(errOut, "1 か所を直した。残りは 1 か所") {
+		t.Errorf("exit %d: %s%s", code, out, errOut)
+	}
+	got, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Replace(source, "調査を行った", "調査した", 1); string(got) != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if info, _ := os.Stat(file); info.Mode().Perm() != 0o600 {
+		t.Errorf("mode changed to %v", info.Mode())
+	}
+}
+
+func TestStdin(t *testing.T) {
+	if code, out, _ := run(t, "調査を行った。\n", "fix", "-"); code != 0 || out != "調査した。\n" {
+		t.Errorf("fix: exit %d: %q", code, out)
+	}
+	if code, out, _ := run(t, "確認できた。", "find", "確認する", "-"); code != 0 || out != "-:1:1: found: 確認でき\n" {
+		t.Errorf("find: exit %d: %q", code, out)
+	}
+	if code, _, _ := run(t, "確認が要る。", "find", "確認する", "-"); code != 1 {
+		t.Errorf("find without a match: exit %d", code)
+	}
+	code, out, _ := run(t, "確認した。", "check", "-", "--json", "-e", "確認する → 確かめる")
+	var results []result
+	if err := json.Unmarshal([]byte(out), &results); err != nil || code != 1 || len(results) != 1 || results[0].Suggestions[0] != "確かめ" {
+		t.Errorf("json: exit %d: %s", code, out)
+	}
+	if code, out, _ := run(t, "本文。", "check", "--json", "-"); code != 0 || strings.TrimSpace(out) != "[]" {
+		t.Errorf("clean: exit %d: %q", code, out)
+	}
+}
+
+func TestErrors(t *testing.T) {
+	for _, args := range [][]string{
+		{}, {"unknown"}, {"check"}, {"check", "no-such-file.md"}, {"check", "-e", "矢印なし", "-"},
+		{"check", "-e", "{{X}}する → {{X}}", "-"}, {"check", "-e", "{{X:動詞}}こと → {{X}}", "-"}, {"check", "-e", "確認する → {{Y}}する", "-"}, {"rules", "存在しない語"},
+	} {
+		if code, out, errOut := run(t, "", args...); code != 2 || errOut == "" {
+			t.Errorf("%v: exit %d: %s%s", args, code, out, errOut)
+		}
+	}
+}

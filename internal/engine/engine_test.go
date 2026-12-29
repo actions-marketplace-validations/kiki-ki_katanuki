@@ -1,0 +1,150 @@
+package engine
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/kiki-ki/katanuki/internal/kata"
+	"github.com/kiki-ki/katanuki/internal/morph"
+)
+
+func newEngine(t *testing.T, rules ...string) *Engine {
+	t.Helper()
+	a, err := morph.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Close)
+	var parsed []kata.Rule
+	for _, s := range rules {
+		r, err := kata.ParseRule(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed = append(parsed, r)
+	}
+	e, err := New(a, parsed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func check(t *testing.T, e *Engine, source string) []Finding {
+	t.Helper()
+	found, err := e.Check(source, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
+func TestInflection(t *testing.T) {
+	from := strings.Fields("確認する 確認した 確認して 確認しない 確認します 確認すれば 確認しよう 確認しろ 確認される 確認させる 確認せず 確認できる 確認したら 確認しながら 確認したい 確認しなければ 確認されました 確認できない")
+	for _, want := range []string{
+		"読む 読んだ 読んで 読まない 読みます 読めば 読もう 読め 読まれる 読ませる 読まず 読める 読んだら 読みながら 読みたい 読まなければ 読まれました 読めない",
+		"書く 書いた 書いて 書かない 書きます 書けば 書こう 書け 書かれる 書かせる 書かず 書ける 書いたら 書きながら 書きたい 書かなければ 書かれました 書けない",
+		"急ぐ 急いだ 急いで 急がない 急ぎます 急げば 急ごう 急げ 急がれる 急がせる 急がず 急げる 急いだら 急ぎながら 急ぎたい 急がなければ 急がれました 急げない",
+		"示す 示した 示して 示さない 示します 示せば 示そう 示せ 示される 示させる 示さず 示せる 示したら 示しながら 示したい 示さなければ 示されました 示せない",
+		"保つ 保った 保って 保たない 保ちます 保てば 保とう 保て 保たれる 保たせる 保たず 保てる 保ったら 保ちながら 保ちたい 保たなければ 保たれました 保てない",
+		"選ぶ 選んだ 選んで 選ばない 選びます 選べば 選ぼう 選べ 選ばれる 選ばせる 選ばず 選べる 選んだら 選びながら 選びたい 選ばなければ 選ばれました 選べない",
+		"作る 作った 作って 作らない 作ります 作れば 作ろう 作れ 作られる 作らせる 作らず 作れる 作ったら 作りながら 作りたい 作らなければ 作られました 作れない",
+		"使う 使った 使って 使わない 使います 使えば 使おう 使え 使われる 使わせる 使わず 使える 使ったら 使いながら 使いたい 使わなければ 使われました 使えない",
+		"確かめる 確かめた 確かめて 確かめない 確かめます 確かめれば 確かめよう 確かめろ 確かめられる 確かめさせる 確かめず 確かめられる 確かめたら 確かめながら 確かめたい 確かめなければ 確かめられました 確かめられない",
+		"検討する 検討した 検討して 検討しない 検討します 検討すれば 検討しよう 検討しろ 検討される 検討させる 検討せず 検討できる 検討したら 検討しながら 検討したい 検討しなければ 検討されました 検討できない",
+	} {
+		forms := strings.Fields(want)
+		to := newEngine(t, "確認する → "+forms[0])
+		for i, source := range from {
+			// The words around the verb decide its form, so keep them.
+			for _, frame := range []string{"結果を%。", "%と、次に進む。"} {
+				in, out := strings.Replace(frame, "%", source, 1), strings.Replace(frame, "%", forms[i], 1)
+				if got, _ := Apply(in, check(t, to, in)); got != out {
+					t.Errorf("%s → %s: got %s, want %s", in, forms[0], got, out)
+				}
+			}
+			// From every kind of verb back to サ変.
+			if slices.Contains([]string{"確認できる", "確認できない"}, source) || forms[0] == "検討する" {
+				continue
+			}
+			back := newEngine(t, forms[0]+" → 検証する")
+			in, out := "結果を"+forms[i]+"。", "結果を"+strings.Replace(source, "確認", "検証", 1)+"。"
+			if got, _ := Apply(in, check(t, back, in)); got != out && got != in {
+				t.Errorf("back: %s: got %s, want %s", in, got, out)
+			} else if got == in {
+				t.Logf("left alone: %s", in)
+			}
+		}
+	}
+}
+
+func TestActions(t *testing.T) {
+	e := newEngine(t,
+		"確認する → 確かめる", "{{X:サ変}}を行う → {{X}}する", "変更する → 変える", "{{X:サ変}}することができる → {{X}}できる",
+		"アジェンダ → 議題", "進捗する → はかどる / 順調に進む", "早めに → ？いつまでか", "約{{N:数}}名くらい → 約{{N}}名")
+	for _, c := range []struct {
+		in     string
+		action Action
+		want   string
+	}{
+		{"確認を行った。", Fix, "確認した。"},
+		{"翻訳作業を行った。", Suggest, ""},
+		{"作成および変更を行う。", Suggest, ""},
+		{"問題について検討を行わない。", Fix, "問題について検討しない。"},
+		{"利用する事が出来ました。", Fix, "利用できました。"},
+		{"API を  確認する。", Fix, "API を  確かめる。"},
+		{"確認すべきだ。", Fix, "確かめるべきだ。"},
+		{"約20名くらい来た。", Fix, "約20名来た。"},
+		{"- [ ] 結果を確認する", Fix, "- [ ] 結果を確かめる"},
+		{"| 項目 | 確認する |", Fix, "| 項目 | 確かめる |"},
+		{"追加・変更した行。", Suggest, ""},
+		{"追加、変更した行。", Suggest, ""},
+		{"設定の変更を行う。", Suggest, ""},
+		{"詳しい調査を行う。", Suggest, ""},
+		{"追加と変更を行う。", Suggest, ""},
+		{"再確認する。", Suggest, ""},
+		{"## 結果を確認する", Suggest, ""},
+		{"## 結果を確認する {#check}", Fix, "## 結果を確かめる {#check}"},
+		{"**確認**する。", Suggest, ""},
+		{"確認\nする。", Suggest, ""},
+		{"アジェンダ設定を見る。", Suggest, ""},
+		{"進捗した。", Suggest, ""},
+		{"早めに出す。", Ask, ""},
+	} {
+		found := check(t, e, c.in)
+		if len(found) != 1 || found[0].Action != c.action {
+			t.Errorf("%s: got %+v, want one %s", c.in, found, c.action)
+			continue
+		}
+		if got, _ := Apply(c.in, found); c.action == Fix && got != c.want {
+			t.Errorf("%s: got %s, want %s", c.in, got, c.want)
+		} else if c.action != Fix && got != c.in {
+			t.Errorf("%s: rewritten to %s", c.in, got)
+		}
+	}
+	for _, in := range []string{
+		"`確認する` と打つ。", "「確認する」と書く。", "```\n確認する\n```", "<!-- 確認する -->", "---\ntitle: 確認する\n---\n",
+		"[資料](確認する.md)", "確認が要る。",
+	} {
+		if found := check(t, e, in); len(found) != 0 {
+			t.Errorf("%s: got %+v, want nothing", in, found)
+		}
+	}
+}
+
+func TestUnknownWords(t *testing.T) {
+	for _, word := range []string{"サインイン", "ログイン", "デプロイ", "コミット", "プルダウン", "リファクタリング", "オンボーディング", "確認", "申請"} {
+		e := newEngine(t, word+"する → 直す", "{{X:サ変}}することができる → {{X}}できる")
+		for _, frame := range []string{"%します。", "社員番号とパスワードで%します。", "画面から%した人", "先に%しない。", "新しいアプリに%すれば、使える。", "3回%した。"} {
+			in := strings.Replace(frame, "%", word, 1)
+			if found := check(t, e, in); len(found) != 1 {
+				t.Errorf("%s: got %d findings, want 1", in, len(found))
+			}
+		}
+		in := "社員は" + word + "することができます。"
+		if got, _ := Apply(in, check(t, newEngine(t, "{{X:サ変}}することができる → {{X}}できる"), in)); got != "社員は"+word+"できます。" {
+			t.Errorf("%s: got %s", in, got)
+		}
+	}
+}

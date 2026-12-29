@@ -64,13 +64,43 @@ func TestStdin(t *testing.T) {
 	}
 }
 
+func TestFixChain(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir(".katanuki", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := run(t, "本文。", "check", "-"); code != 2 {
+		t.Errorf("no rules: exit %d", code)
+	}
+	rules := "- アジェンダ → 議題\n- 議題 → 話題\n- 右 → 左\n- 左 → 右\n"
+	if err := os.WriteFile(".katanuki/a.md", []byte(rules), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := run(t, "アジェンダを見る。", "fix", "-"); code != 0 || out != "話題を見る。" {
+		t.Errorf("exit %d: %s%s", code, out, errOut)
+	}
+	if code, _, _ := run(t, "右を見る。", "fix", "-"); code != 1 {
+		t.Errorf("rules that undo each other: exit %d", code)
+	}
+}
+
+func TestHelp(t *testing.T) {
+	if code, out, _ := run(t, "", "check", "--help"); code != 0 || out != usage {
+		t.Errorf("exit %d: %s", code, out)
+	}
+}
+
 func TestErrors(t *testing.T) {
 	for _, args := range [][]string{
 		{}, {"unknown"}, {"check"}, {"check", "no-such-file.md"}, {"check", "-e", "矢印なし", "-"},
 		{"check", "-e", "{{X}}する → {{X}}", "-"}, {"check", "-e", "{{X:動詞}}こと → {{X}}", "-"}, {"check", "-e", "確認する → {{Y}}する", "-"}, {"rules", "存在しない語"},
+		{"check", "-e", "{{x:サ変}}を行う → {{x}}する", "-"}, {"check", "-e", "{{X:サ変}}を行う → {{x}}する", "-"}, {"check", "--unknown", "-"},
 	} {
 		if code, out, errOut := run(t, "", args...); code != 2 || errOut == "" {
 			t.Errorf("%v: exit %d: %s%s", args, code, out, errOut)
 		}
+	}
+	if code, _, errOut := run(t, "\x92\xb2", "check", "-"); code != 2 || !strings.Contains(errOut, "UTF-8") {
+		t.Errorf("Shift_JIS: exit %d: %s", code, errOut)
 	}
 }

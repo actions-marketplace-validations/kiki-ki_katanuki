@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kiki-ki/katanuki/internal/engine"
 	"github.com/kiki-ki/katanuki/internal/kata"
@@ -86,7 +87,12 @@ func (a *app) run(args []string, version string) (bool, error) {
 	case "test":
 		return a.test()
 	case "check", "fix", "find":
-		return a.scan(command, args)
+		found, err := a.scan(command, args)
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(a.out, usage)
+			return false, nil
+		}
+		return found, err
 	}
 	return false, fmt.Errorf("知らないコマンド: %s", command)
 }
@@ -235,7 +241,7 @@ func (a *app) scan(command string, args []string) (bool, error) {
 	asJSON := flags.Bool("json", false, "")
 	paths, err := parseFlags(flags, args)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("オプションを読み取れない: %w", err)
 	}
 	var rule kata.Rule
 	switch {
@@ -283,23 +289,28 @@ func (a *app) scan(command string, args []string) (bool, error) {
 			return false, fmt.Errorf("%s: %w", file, err)
 		}
 		if command == "fix" {
-			after, n := engine.Apply(source, found)
-			fixed += n
-			if file == "-" {
-				report = a.err
-				if _, err := io.WriteString(a.out, after); err != nil {
-					return false, err
-				}
-			} else if n > 0 {
-				if err := write(file, after); err != nil {
-					return false, err
-				}
-			}
-			if n > 0 {
-				if found, err = e.Check(after, markdown); err != nil {
-					return false, err
+			before := source
+			// A rewrite can match another rule. The limit stops rules that undo each other.
+			for range 10 {
+				after, n := engine.Apply(source, found)
+				if n == 0 {
+					break
 				}
 				source = after
+				fixed += n
+				if found, err = e.Check(source, markdown); err != nil {
+					return false, fmt.Errorf("%s: %w", file, err)
+				}
+			}
+			if file == "-" {
+				report = a.err
+				if _, err := io.WriteString(a.out, source); err != nil {
+					return false, err
+				}
+			} else if source != before {
+				if err := write(file, source); err != nil {
+					return false, err
+				}
 			}
 		}
 		for _, f := range found {
@@ -346,11 +357,16 @@ func (r result) String() string {
 }
 
 func (a *app) read(file string) (string, error) {
+	var b []byte
+	var err error
 	if file == "-" {
-		b, err := io.ReadAll(a.in)
-		return string(b), err
+		b, err = io.ReadAll(a.in)
+	} else {
+		b, err = os.ReadFile(file)
 	}
-	b, err := os.ReadFile(file)
+	if err == nil && !utf8.Valid(b) {
+		err = fmt.Errorf("%s: 文字コードが UTF-8 ではない", file)
+	}
 	return string(b), err
 }
 

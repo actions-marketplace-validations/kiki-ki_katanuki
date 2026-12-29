@@ -2,7 +2,6 @@
 package kata
 
 import (
-	"embed"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -67,7 +66,7 @@ func ParseRule(s string) (Rule, error) {
 }
 
 func parse(name, source string) (rules []Rule, extends []string, err error) {
-	source = strings.ReplaceAll(source, "\r\n", "\n")
+	source = strings.ReplaceAll(strings.TrimPrefix(source, "\ufeff"), "\r\n", "\n")
 	source = comment.ReplaceAllStringFunc(source, func(s string) string { return strings.Repeat("\n", strings.Count(s, "\n")) })
 	var topic string
 	var why []string
@@ -133,8 +132,8 @@ func merge(base, over []Rule) []Rule {
 	return append(base, over...)
 }
 
-func builtin(files embed.FS, name string) ([]Rule, error) {
-	b, err := files.ReadFile(name + ".md")
+func builtin(name string) ([]Rule, error) {
+	b, err := katas.Files.ReadFile(name + ".md")
 	if err != nil {
 		return nil, fmt.Errorf("組み込みの型にない名前: %s", name)
 	}
@@ -167,7 +166,7 @@ func Load(dir string) ([]Rule, error) {
 		return nil, err
 	}
 	if path == "" {
-		return builtin(katas.Files, standard)
+		return builtin(standard)
 	}
 	files, err := filepath.Glob(filepath.Join(path, "*.md"))
 	if err != nil {
@@ -184,7 +183,7 @@ func Load(dir string) ([]Rule, error) {
 			return nil, err
 		}
 		for _, name := range extends {
-			more, err := builtin(katas.Files, name)
+			more, err := builtin(name)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", file, err)
 			}
@@ -192,5 +191,9 @@ func Load(dir string) ([]Rule, error) {
 		}
 		own = merge(own, rules)
 	}
-	return merge(base, own), nil
+	rules := merge(base, own)
+	if len(rules) == 0 {
+		return nil, fmt.Errorf("%s に規則がない", path)
+	}
+	return rules, nil
 }

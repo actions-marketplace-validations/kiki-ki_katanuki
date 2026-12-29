@@ -18,13 +18,13 @@ type Block struct {
 var (
 	marker  = regexp.MustCompile(`^\s*(?:>\s*)*(?:#{1,6}\s+|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)?`)
 	starts  = regexp.MustCompile(`^\s*(?:>|#{1,6}\s|[-*+]\s|\d+[.)]\s|\|)`)
-	fence   = regexp.MustCompile("^\\s*(?:>\\s*)*(`{3,}|~{3,})")
+	fence   = regexp.MustCompile("^\\s*(?:>\\s*|[-*+]\\s+|\\d+[.)]\\s+)*(?:(`{3,})[^`]*|(~{3,}).*)$")
 	opaque  = regexp.MustCompile("^(?:`+[^`]+`+|https?://[^\\s)>」）]+)")
-	dropped = regexp.MustCompile(`^(?:\]\([^)\n]*\)|\]\[[^\]\n]*\]|!?\[|\]|\*{1,3}|__|~~|</?[A-Za-z][^>\n]*>|\{#[^}\n]*\})`)
+	dropped = regexp.MustCompile(`^(?:<!--.*?-->|\]\([^)\n]*\)|\]\[[^\]\n]*\]|!?\[|\]|\*{1,3}|__|~~|</?[A-Za-z][^>\n]*>|\{#[^}\n]*\})`)
 	setext  = regexp.MustCompile(`^\s*(?:=+|-{2,}|[-*_](?:\s*[-*_]){2,})\s*$`)
 )
 
-// Placeholder stands for code, URLs and quotations, which are not the writer's own prose.
+// placeholder stands for code, URLs and quotations, which are not the writer's own prose.
 const placeholder = 'X'
 
 type builder struct {
@@ -85,7 +85,7 @@ func (b *builder) line(s string, at int, markdown bool) {
 func Blocks(source string, markdown bool) []Block {
 	var b builder
 	at, fenced, comment := 0, "", false
-	front := markdown && strings.HasPrefix(source, "---\n")
+	front := false
 	for n, raw := range strings.SplitAfter(source, "\n") {
 		line, start := strings.TrimRight(raw, "\r\n"), at
 		at += len(raw)
@@ -97,13 +97,17 @@ func Blocks(source string, markdown bool) []Block {
 			}
 			continue
 		}
-		if front {
-			front = n == 0 || line != "---"
+		if n == 0 && strings.TrimPrefix(line, "\ufeff") == "---" {
+			front = true
 			continue
 		}
-		if m := fence.FindStringSubmatch(line); m != nil && (fenced == "" || strings.HasPrefix(m[1], fenced)) {
+		if front {
+			front = line != "---"
+			continue
+		}
+		if m := fence.FindStringSubmatch(line); m != nil && (fenced == "" || strings.HasPrefix(m[1]+m[2], fenced)) {
 			if fenced == "" {
-				fenced = m[1]
+				fenced = m[1] + m[2]
 			} else {
 				fenced = ""
 			}

@@ -111,6 +111,8 @@ func TestActions(t *testing.T) {
 		{"アジェンダ設定を見る。", Suggest, ""},
 		{"進捗した。", Suggest, ""},
 		{"早めに出す。", Ask, ""},
+		{"```a``` と書く。\n\n結果を確認する。", Fix, "```a``` と書く。\n\n結果を確かめる。"},
+		{"- ```\n  a\n  ```\n\n結果を確認する。", Fix, "- ```\n  a\n  ```\n\n結果を確かめる。"},
 	} {
 		found := check(t, e, c.in)
 		if len(found) != 1 || found[0].Action != c.action {
@@ -126,6 +128,7 @@ func TestActions(t *testing.T) {
 	for _, in := range []string{
 		"`確認する` と打つ。", "「確認する」と書く。", "```\n確認する\n```", "<!-- 確認する -->", "---\ntitle: 確認する\n---\n",
 		"[資料](確認する.md)", "確認が要る。",
+		"---\r\ntitle: 確認する\r\n---\r\n", "\ufeff---\ntitle: 確認する\n---\n", "本文 <!-- 確認する --> です。", "- ```\n  確認する\n  ```\n",
 	} {
 		if found := check(t, e, in); len(found) != 0 {
 			t.Errorf("%s: got %+v, want nothing", in, found)

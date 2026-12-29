@@ -98,6 +98,9 @@ func (e *Engine) compile(r kata.Rule) (pattern, error) {
 		at = m[1]
 	}
 	filled.WriteString(r.From[at:])
+	if strings.Contains(filled.String(), "{{") {
+		return p, fmt.Errorf("穴を読み取れない。{{X:サ変}} のように、名前を英大文字で書く: %s", r.From)
+	}
 	words, err := e.analyzer.Analyze(filled.String())
 	if err != nil {
 		return p, err
@@ -127,6 +130,9 @@ func (e *Engine) compile(r kata.Rule) (pattern, error) {
 			}
 			return samples[kind][0]
 		})
+		if bad == "" && strings.Contains(sample, "{{") {
+			bad = to
+		}
 		if bad != "" {
 			return p, fmt.Errorf("左側にない穴を使っている: %s", bad)
 		}

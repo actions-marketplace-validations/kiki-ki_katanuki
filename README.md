@@ -2,7 +2,7 @@
 
 A CLI that finds and fixes Japanese wording by rules, aware of verb conjugation.
 
-> *「言葉」をメンテナンスすることは、板菓子から形を抜く「型抜き」の如くハードである。*
+> *言葉のメンテナンスは、板菓子を針でくり抜く縁日の「[型抜き](https://ja.wikipedia.org/wiki/カタヌキ)」のように、息を詰める作業である。*
 
 日本語の言い回しを、決めた型にそろえるコマンドラインツール。「A → B」と書いた規則で、文書を検索、検査、修正する。
 

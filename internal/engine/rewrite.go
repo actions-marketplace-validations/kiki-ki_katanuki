@@ -103,6 +103,7 @@ func risk(ts []morph.Token, m match, output string) string {
 	first, last := ts[i], ts[m.end-1]
 	noun := func(k int) bool { return k >= 0 && k < len(ts) && (ts[k].IsNoun() || ts[k].POS == "代名詞") }
 	nominal := takesAdnominal(ts[i:m.end])
+	startsNoun := first.IsNoun() || first.IsPrefix() && noun(i+1)
 	if first.IsPrefix() && (first.Surface == "ご" || first.Surface == "お") {
 		return "would break an honorific form"
 	}
@@ -112,19 +113,25 @@ func risk(ts []morph.Token, m match, output string) string {
 		verb := first.POS == "動詞" && !slices.Contains([]string{"為る", "出来る", "下さる"}, first.Lemma)
 		touching := prev.End == first.Start && !countsTimes
 		listed := prev.Surface == "・" || prev.Surface == "／" || prev.Surface == "/"
-		joined := slices.Contains([]string{"と", "や", "とか", "たり", "だり", "なり", "やら"}, prev.Surface) || prev.POS == "接続詞" && noun(i-2) ||
-			(prev.Surface == "、" || prev.Surface == "，") && noun(i-2) && !ts[i-2].IsAdverbial()
+		nounAndComma := func(k int) bool {
+			return k > 0 && (ts[k].Surface == "、" || ts[k].Surface == "，") && noun(k-1) && !ts[k-1].IsAdverbial()
+		}
+		joined := slices.Contains([]string{"と", "や", "とか", "たり", "だり", "なり", "やら"}, prev.Surface) ||
+			prev.POS == "接続詞" && (noun(i-2) || nounAndComma(i-2)) || nounAndComma(i-1)
 		if touching && (first.POS == "接尾辞" || verb && prev.IsNoun() && !prev.IsAdverbial() && prev.Sub != "数詞" && prev.Detail != "助数詞") {
 			return partOfPreceding
 		}
 		if verb && prev.Surface == "の" && last.Form == "連用形-一般" && (m.end == len(ts) || ts[m.end].EndsSentence()) {
 			return "the preceding words may modify the noun"
 		}
-		if first.IsNoun() {
+		if startsNoun {
+			if touching && prev.POS == "動詞" && prev.Form == "連用形-一般" && prev.Base != "する" {
+				return partOfPreceding
+			}
 			if (touching && (noun(i-1) || prev.IsPrefix()) || listed || joined) && !strings.HasPrefix(output, first.Surface) {
 				return partOfPreceding
 			}
-			if nominal && joined {
+			if nominal && (joined || listed) {
 				return "may be listed together with the preceding word"
 			}
 		}
@@ -134,7 +141,11 @@ func risk(ts []morph.Token, m match, output string) string {
 		}
 	}
 	captured, ok := m.captures[m.pattern.from[0].name]
-	compound := ok && captured[1]-captured[0] > 1
+	words := captured[1] - captured[0]
+	if first.IsPrefix() {
+		words--
+	}
+	compound := ok && words > 1
 	if nominal && compound {
 		return "a compound may read unnaturally as a verb"
 	}
@@ -145,7 +156,7 @@ func risk(ts []morph.Token, m match, output string) string {
 }
 
 func takesAdnominal(matched []morph.Token) bool {
-	k := slices.IndexFunc(matched, func(t morph.Token) bool { return !t.IsNoun() })
+	k := slices.IndexFunc(matched, func(t morph.Token) bool { return !t.IsNoun() && !t.IsPrefix() })
 	return k > 0 && matched[k].POS == "助詞" && (matched[k].Surface == "を" || matched[k].Surface == "が")
 }
 

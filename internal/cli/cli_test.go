@@ -3,10 +3,14 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 	"unicode"
 
 	"github.com/kiki-ki/katanuki/internal/rule"
@@ -275,6 +279,69 @@ func TestErrorAsJSON(t *testing.T) {
 			t.Errorf("%s: got %+v", command, e)
 		}
 	}
+}
+
+func TestManyFilesKeepTheirOrder(t *testing.T) {
+	useRules(t, "version: 1\nrules:\n  a: {match: 右, replace: 左}\n")
+	var want strings.Builder
+	for i := range 20 {
+		file := fmt.Sprintf("%02d.md", i)
+		if err := os.WriteFile(file, []byte(strings.Repeat("本文。\n\n", 20-i)+"右。\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&want, "%s:%d:1: fix: \"右\" -> \"左\" [a]\n", file, 2*(20-i)+1)
+	}
+	if code, out, errOut := run(t, "", "check", "."); code != 1 || out != want.String() {
+		t.Errorf("exit %d: %s%s", code, out, errOut)
+	}
+	for _, file := range []string{"05.md", "06.md", "15.md"} {
+		if err := os.WriteFile(file, []byte("\x92\xb2"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code, out, errOut := run(t, "", "check", "."); code != 2 || out != "" || errOut != "katanuki: 05.md: not UTF-8\n" {
+		t.Errorf("exit %d: %s%s", code, out, errOut)
+	}
+}
+
+func TestRuleIsCheckedBeforeFiles(t *testing.T) {
+	useRules(t, "version: 1\nrules:\n  a: {match: 右, replace: 左}\n")
+	if err := os.Mkdir("empty", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"check", "-e", "<verb>: x"}, {"find", "<verb>"}} {
+		for _, file := range []string{"empty", "missing.md"} {
+			if code, out, errOut := run(t, "", append(args, file)...); code != 2 || !strings.Contains(errOut, "<verb>") {
+				t.Errorf("%v %s: exit %d: %s%s", args, file, code, out, errOut)
+			}
+		}
+	}
+}
+
+func TestFixTheSameFileTwice(t *testing.T) {
+	useRules(t, "version: 1\nrules:\n  a: {match: 右, replace: 左}\n")
+	if err := os.WriteFile("a.md", []byte("右。\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut := run(t, "", "fix", "a.md", "./a.md", ".")
+	if got, _ := os.ReadFile("a.md"); code != 0 || string(got) != "左。\n" || errOut != "fixed 1, 0 left\n" {
+		t.Errorf("exit %d: %q: %s", code, got, errOut)
+	}
+}
+
+func TestFilesAreHandledOneAtATimeUnlessParallel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var running, most atomic.Int64
+		err := eachFile(make([]string, 8), &worker{}, false, func(*worker, int) error {
+			most.Store(max(most.Load(), running.Add(1)))
+			time.Sleep(time.Second)
+			running.Add(-1)
+			return nil
+		})
+		if err != nil || most.Load() != 1 {
+			t.Errorf("%d files at once: %v", most.Load(), err)
+		}
+	})
 }
 
 func TestUnknownOptionAsJSON(t *testing.T) {

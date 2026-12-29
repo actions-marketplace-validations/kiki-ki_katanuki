@@ -20,6 +20,7 @@ type element struct {
 	kind string
 	name string
 	word morph.Token
+	text string
 }
 
 type target struct {
@@ -76,6 +77,14 @@ func (e *Engine) compile(r rule.Rule, wording string) (pattern, error) {
 	if len(p.from) == 0 || seen != len(variables) {
 		return p, fmt.Errorf("cannot tell where the variables end: %s", rule.Quote(wording))
 	}
+	for i, el := range slices.Backward(p.from) {
+		if el.kind == "" && (i < len(p.from)-1 || !el.word.Inflects()) {
+			p.from[i].text = el.word.Surface
+			if i < len(p.from)-1 {
+				p.from[i].text += p.from[i+1].text
+			}
+		}
+	}
 	for _, to := range r.Replace {
 		t, err := e.target(to, used)
 		if err != nil {
@@ -105,14 +114,14 @@ func (e *Engine) target(text string, used map[string]string) (target, error) {
 	return target{text, words[len(words)-1]}, nil
 }
 
-func same(pattern, text morph.Token) bool {
+func same(pattern, text *morph.Token) bool {
 	if pattern.Surface == text.Surface {
 		return true
 	}
 	return spelledInKanaOrKanji(pattern) && pattern.POS == text.POS && pattern.Reading == text.Reading && pattern.Reading != ""
 }
 
-func spelledInKanaOrKanji(t morph.Token) bool {
+func spelledInKanaOrKanji(t *morph.Token) bool {
 	return t.Sub == "非自立" || t.Base == "できる" || t.Base == "出来る"
 }
 
@@ -125,7 +134,7 @@ type match struct {
 }
 
 func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
-	m := match{pattern: p, start: i, captures: map[string][2]int{}}
+	m := match{pattern: p, start: i}
 	var walk func(e, i int) bool
 	walk = func(e, i int) bool {
 		if e == len(p.from) {
@@ -135,19 +144,22 @@ func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
 		if i >= len(ts) {
 			return false
 		}
-		el, t := p.from[e], ts[i]
+		el, t := &p.from[e], &ts[i]
 		if el.kind != "" {
 			end := i
-			for end < len(ts) && fits(el.kind, ts[end], end == i) {
+			for end < len(ts) && fits(el.kind, &ts[end], end == i) {
 				end++
 			}
 			for ; end > i; end-- {
-				last := ts[end-1]
+				last := &ts[end-1]
 				verbalBySuru := last.IsNoun() && e+1 < len(p.from) && p.from[e+1].word.Base == "する"
 				if el.kind == action && last.Sub != "サ変接続" && !verbalBySuru || el.kind == noun && !last.IsNoun() {
 					continue
 				}
 				if walk(e+1, end) {
+					if m.captures == nil {
+						m.captures = map[string][2]int{}
+					}
 					m.captures[el.name] = [2]int{i, end}
 					return true
 				}
@@ -155,7 +167,7 @@ func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
 			return false
 		}
 		if e == len(p.from)-1 && el.word.Inflects() {
-			if t.POS == el.word.POS && (t.Base == el.word.Base || same(el.word, morph.Token{POS: t.POS, Surface: t.Base, Reading: t.Reading})) ||
+			if t.POS == el.word.POS && (t.Base == el.word.Base || same(&el.word, &morph.Token{POS: t.POS, Surface: t.Base, Reading: t.Reading})) ||
 				el.word.Base == "できる" && t.Base == "出来る" ||
 				e > 0 && el.word.Base == "ない" && t.Base == "ない" {
 				return walk(e+1, i+1)
@@ -166,16 +178,19 @@ func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
 			}
 			return false
 		}
-		if same(el.word, t) && walk(e+1, i+1) {
+		if same(&el.word, t) && walk(e+1, i+1) {
 			return true
 		}
 		// The dictionary may split an unknown word such as サインイン differently in
 		// each sentence, so compare the text up to a border that both sides share.
-		want, got := "", ""
-		for k := e; k < len(p.from) && p.from[k].kind == "" && (k < len(p.from)-1 || !p.from[k].word.Inflects()); k++ {
-			want += p.from[k].word.Surface
-			for len(got) < len(want) && i < len(ts) && (got == "" || ts[i-1].End == ts[i].Start) {
-				got += ts[i].Surface
+		want, got := 0, 0
+		for k := e; k < len(p.from) && p.from[k].text != ""; k++ {
+			want += len(p.from[k].word.Surface)
+			for got < want && i < len(ts) && (got == 0 || ts[i-1].End == ts[i].Start) {
+				if !strings.HasPrefix(el.text[got:], ts[i].Surface) {
+					return false
+				}
+				got += len(ts[i].Surface)
 				i++
 			}
 			if got == want && walk(k+1, i) {
@@ -188,7 +203,7 @@ func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
 	return m, ok
 }
 
-func fits(kind string, t morph.Token, first bool) bool {
+func fits(kind string, t *morph.Token, first bool) bool {
 	switch kind {
 	case number:
 		return t.POS == "名詞" && t.Sub == "数"

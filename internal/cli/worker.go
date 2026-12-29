@@ -1,0 +1,103 @@
+package cli
+
+import (
+	"runtime"
+	"runtime/debug"
+	"sync"
+	"sync/atomic"
+
+	"github.com/kiki-ki/katanuki/internal/engine"
+	"github.com/kiki-ki/katanuki/internal/morph"
+	"github.com/kiki-ki/katanuki/internal/rule"
+)
+
+const (
+	// An analyzer runs one parse at a time and holds about 60 MB, so each worker has its own.
+	maxWorkers = 4
+
+	// The analyzers live until the end, so the default of 100 would let garbage grow to their size.
+	garbagePercent = 25
+)
+
+type worker struct {
+	only     *rule.Rule
+	analyzer *morph.Analyzer
+	engines  map[string]*engine.Engine
+}
+
+func (w *worker) close() {
+	if w.analyzer != nil {
+		w.analyzer.Close()
+	}
+}
+
+func (w *worker) compile(rules []rule.Rule) (*engine.Engine, error) {
+	if w.analyzer == nil {
+		analyzer, err := morph.New()
+		if err != nil {
+			return nil, err
+		}
+		w.analyzer = analyzer
+	}
+	return engine.New(w.analyzer, rules)
+}
+
+func (w *worker) engineFor(dir string) (e *engine.Engine, err error) {
+	if w.only != nil {
+		dir = ""
+	}
+	if e := w.engines[dir]; e != nil {
+		return e, nil
+	}
+	var rules []rule.Rule
+	if w.only != nil {
+		rules = []rule.Rule{*w.only}
+	} else if rules, err = rule.Load(dir); err != nil {
+		return nil, err
+	}
+	if e, err = w.compile(rules); err != nil {
+		return nil, err
+	}
+	if w.engines == nil {
+		w.engines = map[string]*engine.Engine{}
+	}
+	w.engines[dir] = e
+	return e, nil
+}
+
+func eachFile(files []string, first *worker, parallel bool, do func(w *worker, i int) error) error {
+	defer debug.SetGCPercent(debug.SetGCPercent(garbagePercent))
+	workers := 1
+	if parallel {
+		workers = min(maxWorkers, runtime.GOMAXPROCS(0), len(files))
+	}
+	errs := make([]error, len(files))
+	var next atomic.Int64
+	var failed atomic.Bool
+	var group sync.WaitGroup
+	for n := range workers {
+		group.Go(func() {
+			w := first
+			if n > 0 {
+				w = &worker{only: first.only}
+				defer w.close()
+			}
+			for !failed.Load() {
+				i := int(next.Add(1)) - 1
+				if i >= len(files) {
+					return
+				}
+				if errs[i] = do(w, i); errs[i] != nil {
+					failed.Store(true)
+				}
+			}
+		})
+	}
+	group.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

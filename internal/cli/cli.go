@@ -287,7 +287,9 @@ func (a *app) scan(command string, args []string) (bool, error) {
 			fixed += n
 			if file == "-" {
 				report = a.err
-				fmt.Fprint(a.out, after)
+				if _, err := io.WriteString(a.out, after); err != nil {
+					return false, err
+				}
 			} else if n > 0 {
 				if err := write(file, after); err != nil {
 					return false, err

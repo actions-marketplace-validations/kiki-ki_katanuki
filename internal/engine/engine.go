@@ -203,7 +203,7 @@ func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
 		// The dictionary may split an unknown word such as サインイン differently in
 		// each sentence, so compare the text up to a border that both sides share.
 		want, got := "", ""
-		for k := e; k < len(p.from) && p.from[k].hole == "" && !(k == len(p.from)-1 && p.from[k].word.Inflects()); k++ {
+		for k := e; k < len(p.from) && p.from[k].hole == "" && (k < len(p.from)-1 || !p.from[k].word.Inflects()); k++ {
 			want += p.from[k].word.Surface
 			for len(got) < len(want) && i < len(ts) && (got == "" || ts[i-1].End == ts[i].Start) {
 				got += ts[i].Surface

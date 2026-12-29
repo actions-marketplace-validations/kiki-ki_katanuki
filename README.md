@@ -4,22 +4,20 @@ A CLI that finds and fixes Japanese wording by rules, aware of verb conjugation.
 
 > *言葉のメンテナンスは、板菓子を針でくり抜く縁日の「[型抜き](https://ja.wikipedia.org/wiki/カタヌキ)」のように、息を詰める作業である。*
 
-日本語の言い回しを、決めた規則にそろえるコマンドラインツール。文書を検索、検査、修正する。
+日本語の言い回しを、決めた規則にそろえるコマンドラインツール。
 
 ```sh
 $ katanuki check -e '確認する: 確かめる' docs/
 docs/a.md:1:4: fix: 「確認すれ」→「確かめれ」
 docs/a.md:3:4: fix: 「確認できる」→「確かめられる」
-docs/a.md:5:4: suggest: 「確認する」→「確かめる」。前の語とひとまとまりの可能性がある
+docs/a.md:5:5: suggest: 「確認する」→「確かめる」。前の語とひとまとまりの可能性がある
+fix: katanuki fix で直る
+suggest: 前後を読んで候補から選ぶ。どれも合わなければ直さない
 ```
 
-## 特徴
-
-- 活用に合わせる: 「確認すれば」は「確かめれば」に、「確認できる」は「確かめられる」に直す
-- 迷う箇所は直さない: 安全と判断した箇所だけを自動で直し、ほかは候補か、書き手への問いとして示す
-- 規則を共有できる: 規則は YAML で書き、ID で上書きしたり外したりできる。人もエージェントも同じ規則を使う
-
-コード、URL、かぎ括弧の中は、書き手の地の文ではないので調べない。
+- 活用に合わせて直す。「確認すれば」は「確かめれば」に、「確認できる」は「確かめられる」になる
+- 自動で直すのは、安全と判断した箇所だけ。ほかは候補か、書き手への問いとして示す
+- コード、URL、かぎ括弧の中は調べない
 
 ## インストール
 
@@ -27,97 +25,67 @@ docs/a.md:5:4: suggest: 「確認する」→「確かめる」。前の語と�
 brew install --cask kiki-ki/tap/katanuki
 ```
 
-[mise](https://mise.jdx.dev/) なら `mise use -g github:kiki-ki/katanuki` で入る。
-
-辞書を含むので、ほかのファイルはなくても動く。
+または `mise use -g github:kiki-ki/katanuki`。
 
 ## 使い方
 
 ```sh
-katanuki check docs/                             # 規則から外れた箇所を示す
-katanuki fix docs/                               # 安全な箇所を直し、残りを示す
-katanuki find '確認する' docs/                   # 活用も含めて探す
-katanuki fix -e '確認する: 確かめる' docs/       # 規則を 1 つだけ使う
-katanuki check --changed docs/                   # git で変えた行だけを調べる
-pbpaste | katanuki check -                       # 標準入力を調べる
+katanuki check docs/               # 規則から外れた箇所を示す
+katanuki check --changed docs/     # git で変えた行だけを調べる
+katanuki fix docs/                 # 安全な箇所を直し、残りを示す
+katanuki find '確認する' docs/     # 活用も含めて探す
 ```
 
-指摘の種類は次のとおり。
+標準入力やオプション、終了コードは `katanuki --help` で読める。
 
-- `fix`: `katanuki fix` が直す
-- `suggest`: 前後を読んで、候補から選ぶ
-- `ask`: 書き手しか答えを知らないので、書き足す
+エージェントには `katanuki --skill` を実行させる。使い方と、そのプロジェクトで有効な規則が出る。
 
-CI で使う終了コードなどは、`katanuki --help` で読める。
+## 規則
 
-## 規則の書き方
-
-プロジェクトのルートに `katanuki.yaml` を置く。ない場合は、どの分野にも当てはまる文型だけを集めた [標準の規則](presets/standard.yaml) を使う。
+何も置かなければ、分野を問わない文型だけの [標準の規則](presets/standard.yaml) を使う。足したり変えたりするときは、プロジェクトのルートに `katanuki.yaml` を置く。
 
 ```yaml
 version: 1
-extends: standard
+extends: standard # 同じ形式のファイルへの相対パスも書ける
 
 rules:
-  term-login:
+  term-login: # 規則の ID。extends した規則と同じ ID なら上書きする
     match: サインインする
     replace: ログインする
-    except: シングルサインインする
-    examples:
+    except: シングルサインインする # この語の中では使わない
+    examples: # katanuki test で確かめる
       - {from: サインインした, to: ログインした}
 
   term-progress:
     match: 進捗する
-    replace: [はかどる, 順調に進む]
+    replace: [はかどる, 順調に進む] # 候補を示すだけで、自動では直さない
 
   vague-soon:
     match: 早めに
-    ask: いつまでか
+    ask: いつまでか # 書き手に聞く
 
   verbose-jikkou:
-    match: <action>を実行する
+    match: <action>を実行する # 「調査」など、「する」が付く名詞に合う
     replace: <action>する
 
-  verbose-jisshi: false
+  verbose-jisshi: false # extends した規則を外す
 ```
 
-`rules` には「ID: 規則」を並べる。`extends` で読み込んだ規則と同じ ID なら上書きし、`false` なら外す。
-
-| 項目 | 内容 |
-|---|---|
-| `match` | 直したい言い方。リストで複数書ける |
-| `replace` | 直した後の言い方。リストにすると候補を示すだけで、自動では直さない |
-| `ask` | 書き手への問い。`replace` の代わりに書く |
-| `except` | この語の中では、規則を使わない |
-| `examples` | 直す前と後の例。`katanuki test` で確かめる |
-
-`<action>` のような穴には、いろいろな語が入る。`replace` に同じ穴を書くと、同じ語が入る。
-
-- `<action>`: 「する」が付く名詞。「調査」「利用」など
-- `<noun>`: 名詞
-- `<number>`: 数
-
-`extends` には `standard` か、同じ形式のファイルへの相対パスを書く。リストにすると、後に書いたものを優先する。
-
-## エージェントから使う
-
-`katanuki --skill` が、手引きと、そのプロジェクトで有効な規則を出力する。
+穴は `<action>` のほかに、`<noun>`（名詞）と `<number>`（数）がある。`match`、`except`、`extends` もリストで書ける。
 
 ## 制約
 
-- 意味は判断しない。「参照する」を「見る」にするように文脈で意味が変わる規則は、候補を複数書くか、`check` で確かめてから直す
-- 単語の区切りには、組み込みの IPA 辞書を使う。辞書の差し替えや、単語の追加はできない
-- 「来る」のような不規則な動詞には、自動では置き換えない
-- 自動の修正にも、単語の区切りを誤った結果が混ざりうる。修正後は差分を読む
+- 意味は判断しない。文脈で意味が変わる言い換えは、`replace` に候補を複数書く
+- 単語の区切りを誤ることがある。`fix` の後は差分を読む
+- 「来る」のような不規則な動詞には、自動では直さない
+- 単語の区切りに使う IPA 辞書は、差し替えられない
 
 ## 開発
 
-Go が必要。`make build` で `bin/katanuki` ができる。初回は、約 13 MB の辞書をダウンロードする。
+Go が必要。`make help` でコマンドの一覧が出る。
 
-`main` に変更が入ると、リリース PR ができるか、更新される。その PR をマージするとリリースされる。
+リリースするときは、`main` への変更から自動で作られるリリース PR をマージする。
 
 ## ライセンス
 
-[MIT](LICENSE)
-
-バイナリには MeCab と IPA 辞書などが入る。それらのライセンス文は、配布するアーカイブの `licenses/` にある。自分でビルドしたバイナリを配るときは、`make licenses` で `bin/licenses/` に集めて添える。
+[MIT](LICENSE)。バイナリに入る MeCab や IPA 辞書などのライセンス文は、配布するアーカイブの `licenses/` にある。自分でビルドして配るときは、`make licenses` で集めて添える。

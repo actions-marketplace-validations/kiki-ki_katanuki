@@ -10,7 +10,6 @@ concurrency:
   group: release
 
 jobs:
-  # Keeps a release PR up to date. Merging it makes the tag and a draft release.
   release-please:
     runs-on: ubuntu-latest
     outputs:
@@ -31,7 +30,6 @@ jobs:
         with:
           token: ${{ steps.token.outputs.token }}
 
-  # The release stays a draft until the end, so a failed run can start over.
   publish:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
@@ -48,7 +46,6 @@ jobs:
           ref: ${{ needs.release-please.outputs.tag }}
           fetch-depth: 0
           persist-credentials: false
-      # Caches are off so that a poisoned one cannot reach the released binary.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod

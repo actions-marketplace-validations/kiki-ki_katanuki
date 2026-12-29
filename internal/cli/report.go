@@ -54,7 +54,6 @@ func (r result) String() string {
 	return s
 }
 
-// nextSteps are shown with the findings, where the reader needs them.
 var nextSteps = []struct {
 	action engine.Action
 	step   string

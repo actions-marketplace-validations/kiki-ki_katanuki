@@ -30,6 +30,8 @@ func parseFlags(flags *flag.FlagSet, args []string) (rest []string, err error) {
 	}
 }
 
+const maxPasses = 10
+
 func (a *app) scan(command string, args []string) (bool, error) {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -57,7 +59,7 @@ func (a *app) scan(command string, args []string) (bool, error) {
 		only = &r
 	}
 	if only != nil {
-		if a.one, err = a.compile([]rule.Rule{*only}); err != nil {
+		if a.override, err = a.compile([]rule.Rule{*only}); err != nil {
 			return false, err
 		}
 	}
@@ -78,8 +80,8 @@ func (a *app) scan(command string, args []string) (bool, error) {
 		results, fixed = append(results, found...), fixed+n
 	}
 	report := a.out
-	if command == "fix" && slices.Contains(files, "-") {
-		report = a.err // the fixed text takes stdout
+	if textOnStdout := command == "fix" && slices.Contains(files, "-"); textOnStdout {
+		report = a.err
 	}
 	if err := print(report, results, *asJSON); err != nil {
 		return false, err
@@ -95,7 +97,6 @@ func (a *app) scan(command string, args []string) (bool, error) {
 	return (len(results) > 0) != (command == "find"), nil
 }
 
-// scanFile returns what is left to report and the number of places it fixed.
 func (a *app) scanFile(file string, fix, changed bool) (results []result, fixed int, err error) {
 	source, err := a.read(file)
 	if err != nil {
@@ -115,7 +116,6 @@ func (a *app) scanFile(file string, fix, changed bool) (results []result, fixed 
 			return nil, 0, err
 		}
 	}
-	// A safe rewrite never adds or removes a line, so lines stays valid after one.
 	check := func() ([]engine.Finding, error) {
 		found, err := e.Check(source, markdown)
 		if err != nil {
@@ -132,8 +132,7 @@ func (a *app) scanFile(file string, fix, changed bool) (results []result, fixed 
 		return nil, 0, err
 	}
 	if fix {
-		// A rewrite can match another rule. The limit stops rules that undo each other.
-		for range 10 {
+		for range maxPasses {
 			after, n := engine.Apply(source, found)
 			if n == 0 {
 				break

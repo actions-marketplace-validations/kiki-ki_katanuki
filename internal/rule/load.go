@@ -1,4 +1,3 @@
-// Package rule reads the rules for wording.
 package rule
 
 import (
@@ -16,7 +15,6 @@ import (
 	"github.com/kiki-ki/katanuki/presets"
 )
 
-// File is where a project keeps its rules.
 const File = "katanuki.yaml"
 
 const (
@@ -24,8 +22,6 @@ const (
 	version  = 1
 )
 
-// Load returns the rules for documents in dir: those of the nearest File, or
-// the standard ones when there is none.
 func Load(dir string) ([]Rule, error) {
 	path, err := find(dir)
 	if err != nil {
@@ -60,7 +56,6 @@ func find(dir string) (string, error) {
 	}
 }
 
-// load reads path after everything it extends. parents are the files that led to it.
 func load(path string, parents []string) ([]Rule, error) {
 	if slices.Contains(parents, path) {
 		return nil, fmt.Errorf("%s: extends が循環している", path)
@@ -100,7 +95,6 @@ func load(path string, parents []string) ([]Rule, error) {
 	return merge(rules, f.Rules)
 }
 
-// merge puts the rules in over on top of those in base with the same ID.
 func merge(base, over []Rule) ([]Rule, error) {
 	for _, r := range over {
 		at := slices.IndexFunc(base, func(b Rule) bool { return b.ID == r.ID })

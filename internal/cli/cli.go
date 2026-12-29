@@ -1,4 +1,3 @@
-// Package cli is the command line of katanuki.
 package cli
 
 import (
@@ -47,11 +46,10 @@ type app struct {
 	out, err io.Writer
 	analyzer *morph.Analyzer
 	engines  map[string]*engine.Engine
-	one      *engine.Engine // from -e or find
+	override *engine.Engine
 }
 
-// Run returns the exit code.
-func Run(args []string, version string, in io.Reader, out, errOut io.Writer) int {
+func Run(args []string, version string, in io.Reader, out, errOut io.Writer) (exitCode int) {
 	a := &app{in: in, out: out, err: errOut, engines: map[string]*engine.Engine{}}
 	found, err := a.run(args, version)
 	if a.analyzer != nil {
@@ -172,8 +170,8 @@ func (a *app) compile(rules []rule.Rule) (*engine.Engine, error) {
 }
 
 func (a *app) engineFor(dir string) (*engine.Engine, error) {
-	if a.one != nil {
-		return a.one, nil
+	if a.override != nil {
+		return a.override, nil
 	}
 	if e := a.engines[dir]; e != nil {
 		return e, nil

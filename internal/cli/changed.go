@@ -11,14 +11,15 @@ import (
 	"strings"
 )
 
-// ranges are the first and last lines of each change.
-type ranges [][2]int
+type lineRange struct{ first, last int }
+
+type ranges []lineRange
 
 var everyLine = ranges{{1, math.MaxInt}}
 
 func (r ranges) overlap(first, last int) bool {
 	for _, x := range r {
-		if first <= x[1] && last >= x[0] {
+		if first <= x.last && last >= x.first {
 			return true
 		}
 	}
@@ -27,8 +28,6 @@ func (r ranges) overlap(first, last int) bool {
 
 var hunk = regexp.MustCompile(`(?m)^@@ -\S+ \+(\d+)(?:,(\d+))? @@`)
 
-// changedLines asks git which lines of file differ from the last commit.
-// Every line of a file that git does not track is new.
 func changedLines(file string) (ranges, error) {
 	if file == "-" {
 		return nil, errors.New("--changed は、標準入力には使えない")
@@ -61,7 +60,7 @@ func changedLines(file string) (ranges, error) {
 			count, _ = strconv.Atoi(m[2])
 		}
 		if count > 0 {
-			r = append(r, [2]int{first, first + count - 1})
+			r = append(r, lineRange{first, first + count - 1})
 		}
 	}
 	return r, nil

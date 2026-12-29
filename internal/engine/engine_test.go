@@ -9,12 +9,13 @@ import (
 	"github.com/kiki-ki/katanuki/internal/rule"
 )
 
+const askMark = ": ？"
+
 func newEngine(t *testing.T, inline ...string) *Engine {
 	t.Helper()
 	var rules []rule.Rule
 	for _, s := range inline {
-		// An inline rule cannot ask, so the tests mark a question with ？.
-		if match, ask, ok := strings.Cut(s, ": ？"); ok {
+		if match, ask, ok := strings.Cut(s, askMark); ok {
 			rules = append(rules, rule.Rule{Match: []string{match}, Ask: ask})
 			continue
 		}
@@ -62,14 +63,12 @@ func TestInflection(t *testing.T) {
 		forms := strings.Fields(want)
 		to := newEngine(t, "確認する: "+forms[0])
 		for i, source := range from {
-			// The words around the verb decide its form, so keep them.
 			for _, frame := range []string{"結果を%。", "%と、次に進む。"} {
 				in, out := strings.Replace(frame, "%", source, 1), strings.Replace(frame, "%", forms[i], 1)
 				if got, _ := Apply(in, check(t, to, in)); got != out {
 					t.Errorf("%s: %s: got %s, want %s", in, forms[0], got, out)
 				}
 			}
-			// From every kind of verb back to サ変.
 			if slices.Contains([]string{"確認できる", "確認できない", "確認しまい"}, source) || forms[0] == "検討する" {
 				continue
 			}

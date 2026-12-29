@@ -1,10 +1,8 @@
-// Package morph splits Japanese text into words with MeCab and the IPA dictionary.
 package morph
 
 import (
 	"embed"
 	"strings"
-	"unicode"
 
 	mecab "github.com/mattn/go-mecab-wasm2go"
 )
@@ -12,19 +10,14 @@ import (
 //go:embed ipadic
 var dictionary embed.FS
 
-// Token is a word. Start and End are byte offsets in the analyzed text.
 type Token struct {
 	Surface, POS, Sub, Type, Form, Base, Reading string
 	Start, End                                   int
 }
 
-// Inflects reports whether the word changes its form.
 func (t Token) Inflects() bool { return t.POS == "動詞" || t.POS == "形容詞" }
 
-// IsNoun reports whether the word is a noun. The dictionary also calls ASCII symbols nouns.
-func (t Token) IsNoun() bool {
-	return t.POS == "名詞" && strings.IndexFunc(t.Surface, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0
-}
+func (t Token) IsNoun() bool { return t.POS == "名詞" }
 
 type Analyzer struct{ tagger mecab.MeCab }
 
@@ -55,8 +48,7 @@ func (a *Analyzer) Analyze(text string) ([]Token, error) {
 		if t.Base == "*" || t.Base == "" {
 			t.Base = surface
 		}
-		// ある in である inflects as the verb does.
-		if t.POS == "助動詞" && t.Base == "ある" {
+		if isDearu := t.POS == "助動詞" && t.Base == "ある"; isDearu {
 			t.POS = "動詞"
 		}
 		t.Start = pos + strings.Index(text[pos:], surface)

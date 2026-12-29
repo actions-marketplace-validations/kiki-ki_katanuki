@@ -10,7 +10,6 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Rule says how to rewrite the wording in Match. It has either Replace or Ask.
 type Rule struct {
 	ID       string    `yaml:"-"`
 	Match    texts     `yaml:"match"`
@@ -50,7 +49,6 @@ func (r Rule) validate() error {
 	return nil
 }
 
-// texts is one text or a list of them.
 type texts []string
 
 func (t *texts) UnmarshalYAML(n *yaml.Node) error {
@@ -121,7 +119,6 @@ func parseRule(n *yaml.Node) (r Rule, err error) {
 	return r, r.validate()
 }
 
-// ParseInline reads a rule without an ID, such as "確認する: 確かめる".
 func ParseInline(s string) (Rule, error) {
 	var pairs map[string]texts
 	if err := yaml.Unmarshal([]byte(s), &pairs); err != nil || len(pairs) != 1 {

@@ -10,22 +10,21 @@ import (
 	"github.com/kiki-ki/katanuki/internal/rule"
 )
 
-// Kinds of holes.
 const (
-	action = "action" // a noun that する turns into a verb
+	action = "action"
 	noun   = "noun"
 	number = "number"
 )
 
 type element struct {
-	hole string // kind of the hole, or empty for a word
+	hole string
 	name string
 	word morph.Token
 }
 
 type target struct {
-	text string // with holes
-	last morph.Token
+	template string
+	last     morph.Token
 }
 
 type pattern struct {
@@ -35,14 +34,13 @@ type pattern struct {
 }
 
 var (
-	hole = regexp.MustCompile(`<(([^<>]*?)\d*)>`)
-	// samples stand in for holes while the rule itself is analyzed.
+	hole    = regexp.MustCompile(`<(([^<>]*?)\d*)>`)
 	samples = map[string][]string{action: {"調査", "検討"}, noun: {"部署", "都市"}, number: {"20", "30"}}
 )
 
 func (e *Engine) compile(r rule.Rule, wording string) (pattern, error) {
 	p := pattern{rule: r}
-	used := map[string]string{} // the sample for each hole
+	used := map[string]string{}
 	count := map[string]int{}
 	var filled strings.Builder
 	at, holes := 0, map[int]element{}
@@ -111,17 +109,19 @@ func same(pattern, text morph.Token) bool {
 	if pattern.Surface == text.Surface {
 		return true
 	}
-	// 事 and 出来る are other spellings of こと and できる.
-	return pattern.POS == text.POS && pattern.Reading == text.Reading && pattern.Reading != "" &&
-		(pattern.Sub == "非自立" || pattern.Base == "できる" || pattern.Base == "出来る")
+	return spelledInKanaOrKanji(pattern) && pattern.POS == text.POS && pattern.Reading == text.Reading && pattern.Reading != ""
+}
+
+func spelledInKanaOrKanji(t morph.Token) bool {
+	return t.Sub == "非自立" || t.Base == "できる" || t.Base == "出来る"
 }
 
 type match struct {
-	pattern  *pattern
-	start    int
-	end      int // index of the token after the match
-	captures map[string][2]int
-	can      bool // the text has できる where the rule has する
+	pattern   *pattern
+	start     int
+	end       int
+	captures  map[string][2]int
+	potential bool
 }
 
 func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
@@ -143,9 +143,8 @@ func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
 			}
 			for ; end > i; end-- {
 				last := ts[end-1]
-				// する proves that the noun before it is a verbal one, even if the dictionary lacks it.
-				proven := last.IsNoun() && e+1 < len(p.from) && p.from[e+1].word.Base == "する"
-				if el.hole == action && last.Sub != "サ変接続" && !proven || el.hole == noun && !last.IsNoun() {
+				verbalBySuru := last.IsNoun() && e+1 < len(p.from) && p.from[e+1].word.Base == "する"
+				if el.hole == action && last.Sub != "サ変接続" && !verbalBySuru || el.hole == noun && !last.IsNoun() {
 					continue
 				}
 				if walk(e+1, end) {
@@ -161,7 +160,7 @@ func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
 				return walk(e+1, i+1)
 			}
 			if e > 0 && el.word.Base == "する" && t.POS == "動詞" && (t.Base == "できる" || t.Base == "出来る") {
-				m.can = true
+				m.potential = true
 				return walk(e+1, i+1)
 			}
 			return false

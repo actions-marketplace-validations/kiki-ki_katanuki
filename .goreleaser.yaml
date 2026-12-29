@@ -32,7 +32,6 @@ archives:
 checksum:
   name_template: checksums.txt
 
-# release-please writes the notes and the draft. The workflow publishes it.
 changelog:
   disable: true
 

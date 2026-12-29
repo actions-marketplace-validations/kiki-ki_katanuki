@@ -33,8 +33,7 @@ func TestStandardExamples(t *testing.T) {
 	}
 }
 
-// The example in the guide has to be one that agents can copy.
-func TestSkillExample(t *testing.T) {
+func TestGuideExampleWorksAsIs(t *testing.T) {
 	_, example, _ := strings.Cut(guide, "```yaml\n")
 	example, _, _ = strings.Cut(example, "```")
 	useRules(t, example)

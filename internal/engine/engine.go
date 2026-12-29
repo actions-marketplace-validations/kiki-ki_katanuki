@@ -1,4 +1,3 @@
-// Package engine finds the words of a rule in prose and rewrites them.
 package engine
 
 import (
@@ -15,13 +14,12 @@ import (
 type Action string
 
 const (
-	Fix     Action = "fix"     // safe to rewrite without reading
-	Suggest Action = "suggest" // someone has to choose or check
-	Ask     Action = "ask"     // only the writer knows the answer
-	Found   Action = "found"   // searched for, not a violation
+	Fix     Action = "fix"
+	Suggest Action = "suggest"
+	Ask     Action = "ask"
+	Found   Action = "found"
 )
 
-// Finding is a place where a rule matches. Start and End are byte offsets in the source.
 type Finding struct {
 	Start, End  int
 	Text        string
@@ -50,7 +48,6 @@ func New(a *morph.Analyzer, rules []rule.Rule) (*Engine, error) {
 	return e, nil
 }
 
-// Check returns the findings in source, in order.
 func (e *Engine) Check(source string, markdown bool) ([]Finding, error) {
 	var found []Finding
 	for _, b := range doc.Blocks(source, markdown) {
@@ -95,7 +92,7 @@ func excepted(except []string, text string, start, end int) bool {
 
 func (e *Engine) report(source string, b doc.Block, ts []morph.Token, m match) (f Finding, err error) {
 	place := func(end int) {
-		f.Start, f.End = b.Pos[ts[m.start].Start], b.Pos[end-1]+1
+		f.Start, f.End = b.SourceOffsets[ts[m.start].Start], b.SourceOffsets[end-1]+1
 		f.Text = source[f.Start:f.End]
 	}
 	f.Rule = m.pattern.rule
@@ -110,20 +107,19 @@ func (e *Engine) report(source string, b doc.Block, ts []morph.Token, m match) (
 	}
 
 	f.Action = Suggest
-	outputs, end, exact := m.rewrite(b.Text, ts)
-	f.Suggestions = outputs
-	place(end)
-	if len(outputs) > 1 {
+	r := m.rewrite(b.Text, ts)
+	f.Suggestions = r.candidates
+	place(r.end)
+	if len(r.candidates) > 1 {
 		return f, nil
 	}
-	f.Note, err = e.doubt(b, ts, m, f, end, exact)
+	f.Note, err = e.doubt(b, ts, m, f.Text, r)
 	if err == nil && f.Note == "" {
 		f.Action = Fix
 	}
 	return f, err
 }
 
-// Apply rewrites the findings that are safe.
 func Apply(source string, found []Finding) (string, int) {
 	n := 0
 	for _, f := range slices.Backward(found) {
@@ -135,7 +131,6 @@ func Apply(source string, found []Finding) (string, int) {
 	return source, n
 }
 
-// Position converts a byte offset to a line and a column in characters, both from 1.
 func Position(source string, at int) (line, column int) {
 	before := source[:at]
 	return strings.Count(before, "\n") + 1, len([]rune(before[strings.LastIndex(before, "\n")+1:])) + 1

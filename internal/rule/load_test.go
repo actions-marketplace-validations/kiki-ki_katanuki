@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// project writes files, given as name and text, and returns a directory deep inside.
 func project(t *testing.T, files ...string) string {
 	t.Helper()
 	dir := t.TempDir()

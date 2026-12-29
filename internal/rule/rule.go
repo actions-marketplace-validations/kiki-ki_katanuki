@@ -42,6 +42,8 @@ func (r Rule) validate() error {
 		return errors.New("match がない")
 	case (len(r.Replace) == 0) == (r.Ask == ""):
 		return errors.New("replace か ask のどちらか 1 つを書く")
+	case strings.Contains(strings.Join(r.Replace, ""), "\n"):
+		return errors.New("replace に改行は書けない")
 	case slices.ContainsFunc(r.Examples, func(x Example) bool { return x.From == "" || x.To == "" }):
 		return errors.New("examples は {from: 直す前, to: 直した後} の形で書く")
 	}

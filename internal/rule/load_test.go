@@ -105,6 +105,7 @@ func TestErrors(t *testing.T) {
 		"version: 1\nrules:\n  用語: {match: A, replace: B}":                              "line 3: 用語: ID",
 		"version: 1\nrules:\n  a: {match: A, replace: B}\n  a: {match: C, replace: D}":  "line 4: a: 同じ ID",
 		"version: 1\nrules:\n  a: {match: A, replace: B, examples: [{form: A, to: B}]}": "line 3: a: examples",
+		"version: 1\nrules:\n  a: {match: A, replace: \"B\\nC\"}":                       "line 3: a: replace に改行",
 	} {
 		rules, err := Load(project(t, File, text))
 		if err == nil || !strings.Contains(err.Error(), want) {

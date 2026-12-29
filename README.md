@@ -71,7 +71,7 @@ rules:
   verbose-jisshi: false # extends した規則を外す
 ```
 
-穴は `<action>` のほかに、`<noun>`（名詞）と `<number>`（数）がある。`match`、`except`、`extends` もリストで書ける。
+`<action>` は、合った語がそのまま入る変数。ほかに `<noun>`（名詞）と `<number>`（数）がある。`match`、`except`、`extends` もリストで書ける。
 
 ## 制約
 

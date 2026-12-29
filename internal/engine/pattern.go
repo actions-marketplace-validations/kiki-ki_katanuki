@@ -17,7 +17,7 @@ const (
 )
 
 type element struct {
-	hole string
+	kind string
 	name string
 	word morph.Token
 }
@@ -34,8 +34,8 @@ type pattern struct {
 }
 
 var (
-	hole    = regexp.MustCompile(`<(([^<>]*?)\d*)>`)
-	samples = map[string][]string{action: {"調査", "検討"}, noun: {"部署", "都市"}, number: {"20", "30"}}
+	variable = regexp.MustCompile(`<(([^<>]*?)\d*)>`)
+	samples  = map[string][]string{action: {"調査", "検討"}, noun: {"部署", "都市"}, number: {"20", "30"}}
 )
 
 func (e *Engine) compile(r rule.Rule, wording string) (pattern, error) {
@@ -43,19 +43,19 @@ func (e *Engine) compile(r rule.Rule, wording string) (pattern, error) {
 	used := map[string]string{}
 	count := map[string]int{}
 	var filled strings.Builder
-	at, holes := 0, map[int]element{}
-	for _, m := range hole.FindAllStringSubmatchIndex(wording, -1) {
+	at, variables := 0, map[int]element{}
+	for _, m := range variable.FindAllStringSubmatchIndex(wording, -1) {
 		name, kind := wording[m[2]:m[3]], wording[m[4]:m[5]]
 		if samples[kind] == nil {
 			return p, fmt.Errorf("<%s> は使えない。使えるのは <action>、<noun>、<number>。同じ種類の 2 つ目は <action2> と書く", name)
 		}
 		if count[kind] == len(samples[kind]) || used[name] != "" {
-			return p, fmt.Errorf("同じ穴か、同じ種類の穴が多すぎる: %s", wording)
+			return p, fmt.Errorf("同じ変数か、同じ種類の変数が多すぎる: %s", wording)
 		}
 		used[name] = samples[kind][count[kind]]
 		count[kind]++
 		filled.WriteString(wording[at:m[0]])
-		holes[filled.Len()] = element{hole: kind, name: name}
+		variables[filled.Len()] = element{kind: kind, name: name}
 		filled.WriteString(used[name])
 		at = m[1]
 	}
@@ -67,14 +67,14 @@ func (e *Engine) compile(r rule.Rule, wording string) (pattern, error) {
 	seen := 0
 	for _, w := range words {
 		el := element{word: w}
-		if h, ok := holes[w.Start]; ok && slices.Contains(samples[h.hole], w.Surface) {
+		if h, ok := variables[w.Start]; ok && slices.Contains(samples[h.kind], w.Surface) {
 			el = h
 			seen++
 		}
 		p.from = append(p.from, el)
 	}
-	if len(p.from) == 0 || seen != len(holes) {
-		return p, fmt.Errorf("穴の境目を読み取れない: %s", wording)
+	if len(p.from) == 0 || seen != len(variables) {
+		return p, fmt.Errorf("変数の境目を読み取れない: %s", wording)
 	}
 	for _, to := range r.Replace {
 		t, err := e.target(to, used)
@@ -88,15 +88,15 @@ func (e *Engine) compile(r rule.Rule, wording string) (pattern, error) {
 
 func (e *Engine) target(text string, used map[string]string) (target, error) {
 	unknown := ""
-	sample := hole.ReplaceAllStringFunc(text, func(s string) string {
-		name := hole.FindStringSubmatch(s)[1]
+	sample := variable.ReplaceAllStringFunc(text, func(s string) string {
+		name := variable.FindStringSubmatch(s)[1]
 		if used[name] == "" {
 			unknown = s
 		}
 		return used[name]
 	})
 	if unknown != "" {
-		return target{}, fmt.Errorf("match にない穴を使っている: %s", unknown)
+		return target{}, fmt.Errorf("match にない変数を使っている: %s", unknown)
 	}
 	words, err := e.analyzer.Analyze(sample)
 	if err != nil {
@@ -136,15 +136,15 @@ func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
 			return false
 		}
 		el, t := p.from[e], ts[i]
-		if el.hole != "" {
+		if el.kind != "" {
 			end := i
-			for end < len(ts) && fits(el.hole, ts[end], end == i) {
+			for end < len(ts) && fits(el.kind, ts[end], end == i) {
 				end++
 			}
 			for ; end > i; end-- {
 				last := ts[end-1]
 				verbalBySuru := last.IsNoun() && e+1 < len(p.from) && p.from[e+1].word.Base == "する"
-				if el.hole == action && last.Sub != "サ変接続" && !verbalBySuru || el.hole == noun && !last.IsNoun() {
+				if el.kind == action && last.Sub != "サ変接続" && !verbalBySuru || el.kind == noun && !last.IsNoun() {
 					continue
 				}
 				if walk(e+1, end) {
@@ -171,7 +171,7 @@ func (p *pattern) match(ts []morph.Token, i int) (match, bool) {
 		// The dictionary may split an unknown word such as サインイン differently in
 		// each sentence, so compare the text up to a border that both sides share.
 		want, got := "", ""
-		for k := e; k < len(p.from) && p.from[k].hole == "" && (k < len(p.from)-1 || !p.from[k].word.Inflects()); k++ {
+		for k := e; k < len(p.from) && p.from[k].kind == "" && (k < len(p.from)-1 || !p.from[k].word.Inflects()); k++ {
 			want += p.from[k].word.Surface
 			for len(got) < len(want) && i < len(ts) && (got == "" || ts[i-1].End == ts[i].Start) {
 				got += ts[i].Surface

@@ -24,8 +24,8 @@ func (m match) rewrite(text string, ts []morph.Token) rewriting {
 	r := rewriting{end: last.End, inflected: true}
 	var tails []string
 	for _, to := range m.pattern.to {
-		output := hole.ReplaceAllStringFunc(to.template, func(s string) string {
-			c := m.captures[hole.FindStringSubmatch(s)[1]]
+		output := variable.ReplaceAllStringFunc(to.template, func(s string) string {
+			c := m.captures[variable.FindStringSubmatch(s)[1]]
 			return text[ts[c[0]].Start:ts[c[1]-1].End]
 		})
 		tail := next.Surface

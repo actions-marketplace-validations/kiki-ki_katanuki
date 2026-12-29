@@ -25,7 +25,7 @@ rules:
     ask: いつまでか # 書き手に聞く
 
   verbose-jikkou:
-    match: <action>を実行する # 穴は <action>（「する」が付く名詞）、<noun>、<number>
+    match: <action>を実行する # 変数は <action>（「する」が付く名詞）、<noun>、<number>
     replace: <action>する
 
   verbose-jisshi: false # 標準の規則を外す

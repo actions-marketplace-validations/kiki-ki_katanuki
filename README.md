@@ -1,10 +1,10 @@
 # 📌 katanuki
 
-Keep Japanese wording consistent, conjugations and all.
+A linter for Japanese wording that fixes conjugated forms too.
 
 > *言葉のメンテナンスは、板菓子を針でくり抜く縁日の「[型抜き](https://ja.wikipedia.org/wiki/カタヌキ)」のように、息を詰める作業である。*
 
-日本語の言葉づかいを、活用ごと整えるコマンドラインツール。
+日本語の言葉づかいをそろえるリンター。活用に合わせて自動で直す。
 
 ```sh
 $ katanuki check -e '確認する: 確かめる' docs/
@@ -15,9 +15,21 @@ fix: katanuki fix で直る
 suggest: 前後を読んで候補から選ぶ。どれも合わなければ直さない
 ```
 
-- 活用に合わせて直す。「確認すれば」は「確かめれば」に、「確認できる」は「確かめられる」になる
-- 自動で直すのは、安全と判断した箇所だけ。ほかは候補か、書き手への問いとして示す
-- コード、URL、かぎ括弧の中は調べない
+## 特徴
+
+- **活用に合わせて直す**: 基本形で書いた 1 つの規則が、活用した形にも効く
+- **安全な箇所だけを自動で直す**: 前後の語まで見て、迷う箇所は候補か、書き手への問いとして示す
+- **文章だけを調べる**: Markdown のコードや URL、かぎ括弧の中には触れない
+- **1 つのバイナリで動く**: 辞書を内蔵していて、ほかに入れるものはない
+
+## ユースケース
+
+- **用語をそろえる**: 「サインイン」と「ログイン」のような揺れを、文書全体でまとめて直す
+- **くどい言い回しを減らす**: 「調査を実施する」を「調査する」にする。標準の規則だけで始められる
+- **曖昧な言葉に気づく**: 「早めに」と書いたら、「いつまでか」と問い返す
+- **エージェントの文章をそろえる**: 書く前に規則を読ませ、書いた後に検査させる
+
+誤字、文の長さ、敬体と常体の混在は、まだ調べない。
 
 ## インストール
 
@@ -42,51 +54,44 @@ katanuki find '確認する' docs/     # 活用も含めて探す
 
 ## 規則
 
-何も置かなければ、分野を問わない文型だけの [標準の規則](presets/standard.yaml) を使う。足したり変えたりするときは、プロジェクトのルートに `katanuki.yaml` を置く。
+デフォルトでは、分野を問わない[標準の規則](presets/standard.yaml)を使う。カスタマイズするときは、プロジェクトのルートに `katanuki.yaml` を置く。
 
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/kiki-ki/katanuki/main/katanuki.schema.json
 version: 1
-extends: standard # 同じ形式のファイルへの相対パスも書ける
+extends: standard
 
 rules:
-  term-login: # 規則の ID。extends した規則と同じ ID なら上書きする
+  term-login: # 自動で直す
     match: サインインする
     replace: ログインする
-    except: シングルサインインする # この語の中では使わない
-    examples: # katanuki test で確かめる
-      - {from: サインインした, to: ログインした}
 
-  term-progress:
+  term-progress: # 候補を示す
     match: 進捗する
-    replace: [はかどる, 順調に進む] # 候補を示すだけで、自動では直さない
+    replace: [はかどる, 順調に進む]
 
-  vague-soon:
+  vague-soon: # 書き手に問う
     match: 早めに
-    ask: いつまでか # 書き手に聞く
+    ask: いつまでか
 
-  verbose-jikkou:
-    match: <action>を実行する # 「調査」など、「する」が付く名詞に合う
-    replace: <action>する
-
-  verbose-jisshi: false # extends した規則を外す
+  verbose-jisshi: false # 標準の規則を外す
 ```
 
-`<action>` は、合った語がそのまま入る変数。ほかに `<noun>`（名詞）と `<number>`（数）がある。`match`、`except`、`extends` もリストで書ける。1 行目を書いておくと、VS Code などのエディタで補完と検査が効く。
+書ける項目は[スキーマ](katanuki.schema.json)にある。1 行目を書いておくと、エディタで補完と検査が効く。
 
 ## 制約
 
 - 意味は判断しない。文脈で意味が変わる言い換えは、`replace` に候補を複数書く
 - 単語の区切りを誤ることがある。`fix` の後は差分を読む
 - 「来る」のような不規則な動詞には、自動では直さない
-- 単語の区切りに使う IPA 辞書は、差し替えられない
+- 内蔵の辞書は差し替えられない
 
-## 開発
+## 利用技術
 
-Go が必要。`make help` でコマンドの一覧が出る。
-
-リリースするときは、`main` への変更から自動で作られるリリース PR をマージする。
+- [MeCab](https://taku910.github.io/mecab/): 文を単語に分け、品詞と活用形を調べる
+- [go-mecab-wasm2go](https://github.com/mattn/go-mecab-wasm2go): MeCab を Go だけで動かす
+- [IPA 辞書](https://pypi.org/project/ipadic/): MeCab が使う単語の辞書
 
 ## ライセンス
 
-[MIT](LICENSE)。バイナリに入る MeCab や IPA 辞書などのライセンス文は、配布するアーカイブの `licenses/` にある。自分でビルドして配るときは、`make licenses` で集めて添える。
+[MIT](LICENSE)。同梱する MeCab や IPA 辞書などのライセンス文は、配布物の `licenses/` にある。

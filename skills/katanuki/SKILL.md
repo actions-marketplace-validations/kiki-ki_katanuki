@@ -1,10 +1,12 @@
 ---
 name: katanuki
-description: "日本語の文書を書く・直すときに、決めた規則に沿って校正する。README、設計メモ、社内文書、PR や issue の本文などを書く前に規則を読み、書いた後に検査する。「校正して」「言葉づかいをそろえて」「表現を一括で直して」と頼まれたときにも使う。"
+description: "日本語の文章を、katanuki の規則に従って校正する。「katanuki して」「校正して」と頼まれたときに使う。"
+argument-hint: "[file|dir]..."
+allowed-tools: Bash(katanuki --skill)
 ---
 
-# katanuki
+対象: $ARGUMENTS
 
-書き始める前に `katanuki --skill` を実行し、出力に従う。インストールされた katanuki の手引きと、このプロジェクトで有効な規則が出る。
+対象の指定がなければ、会話に出た文書から文脈に沿って選ぶ。選べなければ、ユーザーに尋ねる。
 
-コマンドがなければ、文章の検査ができないことをユーザーに伝え、https://github.com/kiki-ki/katanuki の導入方法を案内する。
+!`katanuki --skill || echo 'katanuki を実行できない。未導入なら、導入方法をユーザーに案内する: https://github.com/kiki-ki/katanuki'`

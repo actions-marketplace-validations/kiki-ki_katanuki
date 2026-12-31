@@ -1,12 +1,17 @@
-# 📌 katanuki
+<div align="center">
+
+<img src="assets/icon.svg" width="150" alt="">
+
+### katanuki
+
+**日本語の文章を校正するリンター**<br>
+A linter that proofreads Japanese text.
 
 [![Release](https://img.shields.io/github/v/release/kiki-ki/katanuki)](https://github.com/kiki-ki/katanuki/releases)
 [![CI](https://github.com/kiki-ki/katanuki/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kiki-ki/katanuki/actions/workflows/ci.yml)
 [![Coverage](https://raw.githubusercontent.com/kiki-ki/katanuki/badges/coverage.svg)](https://octocov.dev/kiki-ki/katanuki)
 
-**日本語の文章を校正するリンター (*A linter that proofreads Japanese text.*)**<br>
-※ `katanuki` は、板菓子を針でくり抜く縁日の遊び「[型抜き](https://ja.wikipedia.org/wiki/カタヌキ)」に由来
-
+</div>
 
 冗長な表現、用語の揺れ、長すぎる文を検出する。確実な箇所は自動で修正し、判断が必要な箇所では候補や質問を示す。
 
@@ -132,3 +137,7 @@ rules:
 ## ライセンス
 
 [MIT](LICENSE)。同梱するソフトウェアと辞書のライセンスは、配布物の `licenses/` に収録している。
+
+## 由来
+
+名前は、板菓子を針でくり抜く縁日の遊び「[型抜き](https://ja.wikipedia.org/wiki/カタヌキ)」に由来する。

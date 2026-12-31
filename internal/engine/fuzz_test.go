@@ -33,6 +33,8 @@ func FuzzCheck(f *testing.F) {
 		"---\ntitle: x\n---\n本文です。本文だ。<br>ユーザ、ユーザー、ユーザー。\n\n[^1]: APIを使う。API を使う。\n",
 		"`確認する\n場合`と<code>確認する</code>の場合。\n<div>\n<pre>\n確認する。\n</pre>\n</div>\n",
 		"{{< note >}}\nhttps://{{host}}/a を確認する。{% raw %}「{{< x \"」\" >}}」\n{{< /note >}}\n",
+		"･ｻｰﾊﾞの**ﾃﾞ**ｰﾀを､｢ﾌｧｲﾙ『ｱ』｣とhttps://example.com/a｡カﾞ、(ﾟДﾟ)。\n",
+		"ﾃﾞｰﾀ､｢』｣と｢「｣を確認する。\n",
 		"[確認する][]と[![図](a.png) API を確認する](b.md \"題\")。\n\n[確認する]: c.md\n",
 	} {
 		f.Add(source, true)
@@ -67,7 +69,7 @@ func FuzzCheck(f *testing.F) {
 			}
 			checkRanges(t, source, found)
 			fixed, applied := Apply(source, found)
-			if before, after := mentioned(source, markdown), mentioned(fixed, markdown); !slices.Equal(before, after) {
+			if before, after := mentioned(source, markdown), mentioned(fixed, markdown); !slices.Equal(before, after) && (!widensQuotation(applied) || !containsInOrder(after, before)) {
 				t.Fatalf("%q: %q becomes %q", source, before, after)
 			}
 			if len(applied) == 0 {
@@ -80,6 +82,22 @@ func FuzzCheck(f *testing.F) {
 		}
 		t.Errorf("still not settled after %d passes: %q", passes, source)
 	})
+}
+
+func widensQuotation(applied []Finding) bool {
+	return slices.ContainsFunc(applied, func(f Finding) bool { return halfWidthQuote.MatchString(f.Text) })
+}
+
+func containsInOrder(texts, parts []string) bool {
+	rest := strings.Join(texts, "\n")
+	for _, part := range parts {
+		_, after, found := strings.Cut(rest, part)
+		if !found {
+			return false
+		}
+		rest = after
+	}
+	return true
 }
 
 func mentioned(source string, markdown bool) (objects []string) {

@@ -13,6 +13,7 @@ import (
 const (
 	partOfPreceding = "may be part of a compound with the preceding word"
 	partOfFollowing = "may be part of a compound with the following word"
+	linkMayBreak    = "a link to this text may break"
 )
 
 type rewriting struct {
@@ -101,7 +102,7 @@ func (e *Engine) doubt(b doc.Block, ts []morph.Token, m match, text string, r re
 	case text != b.Text[start:r.end]:
 		return "a line break or markup is in the middle", nil
 	case b.IsReferenced(start, r.end):
-		return "a link to this text may break", nil
+		return linkMayBreak, nil
 	case m.pattern.spellingOnly:
 		return spellingRisk(b.Text, start, ts[m.end-1].End, output), nil
 	}

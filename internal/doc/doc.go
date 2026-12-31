@@ -23,8 +23,9 @@ var (
 	indented = regexp.MustCompile(`^[ \t]`)
 	rule     = regexp.MustCompile(`^\s*(?:=+|-{2,}|[-*_](?:\s*[-*_]){2,})\s*$`)
 
-	code = regexp.MustCompile("`+[^`\n]+`+")
-	url  = regexp.MustCompile(`^https?://[^\s)>」）。、]+`)
+	code           = regexp.MustCompile("`+[^`\n]+`+")
+	halfWidthQuote = regexp.MustCompile(`^｢[^｢｣]+｣`)
+	url            = regexp.MustCompile(`^https?://[^\s)>」）。、]+`)
 	// goldmark leaves ** between punctuation and Japanese as text, though the writer meant it as markup.
 	mark = regexp.MustCompile(`^(?:\*{1,3}|__|~~|\[\^[^\]\n]+\]|\{#[^}\n]*\})`)
 )
@@ -185,6 +186,12 @@ func (b *builder) words(start, end int, link link) {
 		case char == "h" && url.MatchString(rest):
 			size = len(url.FindString(rest))
 			b.replace(span{at, at + size, object, link}, Object)
+		case char == "｢" && halfWidthQuote.MatchString(rest):
+			size = len(halfWidthQuote.FindString(rest))
+			inside, closing := at+len("｢"), at+size-len("｣")
+			b.copy(at, inside, link)
+			b.replace(span{inside, closing, object, link}, Object)
+			b.copy(closing, at+size, link)
 		case char == hidden:
 			for size < len(rest) && rest[size:size+1] == hidden {
 				size++

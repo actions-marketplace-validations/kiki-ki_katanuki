@@ -40,6 +40,7 @@ type Token struct {
 	Conjugation                   string
 	sub, detail                   string
 	Start, End                    int
+	GuessedStart                  bool
 }
 
 func (t Token) Inflects() bool {

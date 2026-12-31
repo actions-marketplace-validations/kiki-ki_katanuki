@@ -14,16 +14,13 @@ import (
 
 const guide = `# katanuki
 
-日本語の文章を、下の「有効な規則」にそろえる。
+日本語の文章を、末尾の「有効な規則」に従って校正する。
 
-1. 規則に沿って書く
-2. katanuki check --changed ファイル を実行する。style.spelling が有効なら、文書のフォルダーごと渡す。ファイルにしない文は katanuki check - に渡す
-3. 指摘に対応し、もう一度 check する。直さなかった指摘は、理由をユーザーに伝える
+1. katanuki check --changed ファイル で検査する
+2. 指摘に対応し、再度検査する。修正しなかった指摘は、理由をユーザーに報告する
 
-指摘を消すためだけに、ignore でファイルを検査から外さない。
-
-ユーザーが言葉づかいの決まりを示したら、プロジェクトの katanuki.yaml に足し、katanuki test を通す。
-書き方は、このスキーマを読む: https://raw.githubusercontent.com/kiki-ki/katanuki/%s/katanuki.schema.json
+表記や表現の方針を示されたら、katanuki.yaml に規則を追加し、katanuki test で確認する。
+書式はスキーマに従う: https://raw.githubusercontent.com/kiki-ki/katanuki/%s/katanuki.schema.json
 `
 
 var released = regexp.MustCompile(`^\d+\.\d+\.\d+$`)

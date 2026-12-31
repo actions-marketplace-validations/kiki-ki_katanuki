@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../katanuki.schema.json
 version: 2
 
-# 文化審議会建議「公用文作成の考え方」（令和 4 年）をもとに、同じ形の言い方を足している。
+# 文化審議会建議「公用文作成の考え方」（令和 4 年）に基づき、類似の表現を加えている。
 # https://www.bunka.go.jp/seisaku/bunkashingikai/kokugo/hokoku/pdf/93731901_01.pdf
 
 rules:
@@ -16,7 +16,7 @@ rules:
 
   vague-wait: # Ⅱ-5 イ
     match: しばらく待つ
-    ask: どのくらい待つか。何を確かめれば先へ進めるか
+    ask: どのくらい待つか。何を確認すれば先へ進めるか
 
   vague-amount: # Ⅱ-5 イ
     match: [多めに, 少なめに]

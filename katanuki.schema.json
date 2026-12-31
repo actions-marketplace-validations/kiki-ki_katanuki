@@ -48,6 +48,13 @@
             { "const": "never", "description": "APIを使う" },
             { "const": false }
           ]
+        },
+        "spelling": {
+          "description": "「ユーザ」と「ユーザー」のように、同じ語の表記が混ざっていたら指摘する。どちらかに決めるときは rules に書く",
+          "oneOf": [
+            { "const": "auto", "description": "一緒に調べたファイルの中で多いほう" },
+            { "const": false }
+          ]
         }
       }
     },

@@ -91,6 +91,8 @@ func TestSchemaAgreesWithLoader(t *testing.T) {
 		"version: 1\nstyle: {spacing: auto}":                                              true,
 		"version: 1\nstyle: {spacing: never}":                                             true,
 		"version: 1\nextends: standard\nstyle: {spacing: true}":                           false,
+		"version: 1\nstyle: {spelling: auto}":                                             true,
+		"version: 1\nextends: standard\nstyle: {spelling: true}":                          false,
 		"version: 1\nstyle: {repeat-tari: true}":                                          true,
 		"version: 1\nextends: standard\nstyle: {repeat-tari: 1}":                          false,
 		"version: 1\nstyle: {length: 80}":                                                 false,

@@ -17,7 +17,7 @@ const guide = `# katanuki
 日本語の文章を、下の「有効な規則」にそろえる。
 
 1. 規則に沿って書く
-2. katanuki check --changed ファイル を実行する。ファイルにしない文は katanuki check - に渡す
+2. katanuki check --changed ファイル を実行する。style.spelling が有効なら、文書のフォルダーごと渡す。ファイルにしない文は katanuki check - に渡す
 3. 出力の最後に出る直し方に従い、もう一度 check する。直さなかった指摘は、理由をユーザーに伝える
 
 指摘を消すためだけに、ignore でファイルを検査から外さない。
@@ -55,6 +55,8 @@ Agents: run katanuki --skill first if you have not read the guide.
 
 type app struct {
 	in       io.Reader
+	stdin    []byte
+	configs  map[string]rule.Config
 	out, err io.Writer
 	asJSON   bool
 	report   io.Writer

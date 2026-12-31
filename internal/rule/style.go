@@ -14,6 +14,7 @@ type Style struct {
 	MaxSentenceLength int
 	RepeatTari        bool
 	Spacing           Spacing
+	Spelling          bool
 }
 
 type Tone string
@@ -62,6 +63,9 @@ func (s Style) String() string {
 	if s.RepeatTari {
 		return "たり on every item"
 	}
+	if s.Spelling {
+		return "the spelling that the files use most"
+	}
 	return fmt.Sprintf("up to %d characters", s.MaxSentenceLength)
 }
 
@@ -72,8 +76,8 @@ func readStyles(n *yaml.Node) (rules []Rule, err error) {
 	err = eachField(n, func(key, value *yaml.Node) (err error) {
 		r := Rule{ID: "style." + key.Value, Place: Place{Line: value.Line}, disabled: isFalse(value)}
 		switch {
-		case !slices.Contains([]string{"tone", "max-sentence-length", "repeat-tari", "spacing"}, key.Value):
-			return at(key, "unknown field %s in style; use tone, max-sentence-length, repeat-tari or spacing", Quote(key.Value))
+		case !slices.Contains([]string{"tone", "max-sentence-length", "repeat-tari", "spacing", "spelling"}, key.Value):
+			return at(key, "unknown field %s in style; use tone, max-sentence-length, repeat-tari, spacing or spelling", Quote(key.Value))
 		case r.disabled:
 		case key.Value == "tone":
 			r.Style.Tone, err = readTone(value)
@@ -81,6 +85,8 @@ func readStyles(n *yaml.Node) (rules []Rule, err error) {
 			r.Style.RepeatTari, err = readOn(value)
 		case key.Value == "spacing":
 			r.Style.Spacing, err = readSpacing(value)
+		case key.Value == "spelling":
+			r.Style.Spelling, err = readAuto(value)
 		default:
 			r.Style.MaxSentenceLength, err = readLimit(value)
 		}
@@ -109,6 +115,13 @@ func readSpacing(n *yaml.Node) (Spacing, error) {
 func readOn(n *yaml.Node) (bool, error) {
 	if n.Tag != "!!bool" || n.Value != "true" {
 		return false, errors.New("write true, or false to turn the check off")
+	}
+	return true, nil
+}
+
+func readAuto(n *yaml.Node) (bool, error) {
+	if n.Value != string(Auto) {
+		return false, errors.New("write auto, or false to turn the check off")
 	}
 	return true, nil
 }

@@ -14,13 +14,15 @@ import (
 
 const guide = `# katanuki
 
-日本語の文章を、末尾の「有効な規則」に従って校正する。
+Proofread Japanese text with katanuki.
 
-1. katanuki check --changed ファイル で検査する
-2. 指摘に対応し、再度検査する。修正しなかった指摘は、理由をユーザーに報告する
+1. Read the usage and the kinds of findings: katanuki --help
+2. Read the rules in effect: katanuki rules
+3. Check the text: katanuki check --changed FILE
+4. Handle the findings and check again. Tell the user why you left any as they are.
 
-表記や表現の方針を示されたら、katanuki.yaml に規則を追加し、katanuki test で確認する。
-書式はスキーマに従う: https://raw.githubusercontent.com/kiki-ki/katanuki/%s/katanuki.schema.json
+When the user states a preference for wording, add a rule to katanuki.yaml and run katanuki test.
+Follow the schema: https://raw.githubusercontent.com/kiki-ki/katanuki/%s/katanuki.schema.json
 `
 
 var released = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
@@ -32,24 +34,29 @@ Usage:
   katanuki fix FILE...          fix what is safe to fix, and show the rest
   katanuki find WORD FILE...    find a word in any inflected form
   katanuki rules [WORD|ID]      list the rules in effect
-  katanuki test                 check the examples of the rules
-  katanuki --skill              print the guide for agents
-  katanuki --version
+  katanuki test                 run the examples of the rules as tests
+  katanuki --skill              print the guide that agents read first
+  katanuki --version            print the version
 
-FILE can also be a directory, or - for standard input.
-In a directory, .md and .txt files are read.
+FILE:
+  guide.md    a file
+  docs/       the .md and .txt files in a directory
+  -           standard input
 
 Options for check, fix and find:
-  -e '確認する: 確かめる'    use this rule instead of the rules in effect; can be repeated; not for find
   --changed                  look only at lines changed since the last commit in git
-  --changed-since main       look only at lines changed since the branch left main
+  --changed=main             look only at lines changed since the branch left main
   --json                     print {"findings": [...]}, or {"error": {...}}, as JSON
+
+Options for check and fix:
+  -e '確認する: 確かめる'    use this rule instead of the rules in effect; can be repeated
 
 Kinds of findings:
 %s
-Exit codes: 0 for no findings, 1 for findings, 2 for an error. find exits with 0 when it finds the word.
-
-Agents: run katanuki --skill first if you have not read the guide.
+Exit codes:
+  0         no findings are left, or find found the word
+  1         findings are left, or find did not find the word
+  2         an error
 `, describeKinds())
 
 type app struct {
@@ -79,45 +86,42 @@ func (a *app) run(args []string, version string) (bool, error) {
 		return false, errors.New("no command; see katanuki --help")
 	}
 	command, args := args[0], args[1:]
-	switch command {
-	case "--help", "-h", "help":
+	if slices.Contains([]string{"--help", "-h", "help"}, command) {
 		fmt.Fprint(a.out, usage)
 		return false, nil
+	}
+	if _, known := mostArguments[command]; !known {
+		return false, fmt.Errorf("unknown command %s; see katanuki --help", rule.Quote(command))
+	}
+	o, args, err := a.parse(command, args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprint(a.out, usage)
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	switch command {
 	case "--version":
 		fmt.Fprintln(a.out, "katanuki", version)
 		return false, nil
 	case "--skill":
-		return false, a.guide(version)
+		a.guide(version)
+		return false, nil
 	case "rules":
-		return false, a.rules(strings.Join(args, " "))
+		return false, a.rules(strings.Join(args, ""))
 	case "test":
 		return a.test()
-	case "check", "fix", "find":
-		found, err := a.scan(command, args)
-		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprint(a.out, usage)
-			return false, nil
-		}
-		return found, err
 	}
-	return false, fmt.Errorf("unknown command %q; see katanuki --help", command)
+	return a.scan(command, o, args)
 }
 
-func (a *app) guide(version string) error {
-	config, err := rule.Load(".")
-	if err != nil {
-		return err
-	}
+func (a *app) guide(version string) {
 	ref := "main"
 	if released.MatchString(version) {
 		ref = "v" + version
 	}
-	commands, _, _ := strings.Cut(usage, "\nAgents:")
-	fmt.Fprintf(a.out, guide+"\n## コマンド\n\n```\n%s```\n\n## 有効な規則\n\n", ref, commands)
-	for _, r := range config.Rules {
-		fmt.Fprintf(a.out, "- %s: %s\n", r.ID, r)
-	}
-	return nil
+	fmt.Fprintf(a.out, guide, ref)
 }
 
 func (a *app) rules(word string) error {
@@ -127,7 +131,7 @@ func (a *app) rules(word string) error {
 	}
 	found := false
 	for _, r := range config.Rules {
-		if line := fmt.Sprintf("%s: %s", r.ID, r); strings.Contains(line, word) {
+		if line := describe(r).String(); strings.Contains(line, word) {
 			found = true
 			fmt.Fprintf(a.out, "%s: %s\n", r.Place, line)
 		}
@@ -145,14 +149,14 @@ func (a *app) test() (bool, error) {
 	}
 	var w worker
 	defer w.close()
-	failed, count := false, 0
+	examples, failed := 0, 0
 	for _, r := range config.Rules {
 		e, err := w.compile([]rule.Rule{r})
 		if err != nil {
 			return false, err
 		}
 		for _, x := range r.Examples {
-			count++
+			examples++
 			found, err := e.Check(x.From, false)
 			if err != nil {
 				return false, err
@@ -164,15 +168,11 @@ func (a *app) test() (bool, error) {
 				}
 			}
 			if !slices.Contains(got, x.To) {
-				failed = true
-				result := "no suggestion"
-				if len(got) > 0 {
-					result = quoteAll(got)
-				}
-				fmt.Fprintf(a.out, "%s: %s: %s does not become %s; got %s\n", r.Place, r.ID, rule.Quote(x.From), rule.Quote(x.To), result)
+				failed++
+				fmt.Fprintf(a.out, "%s: %s\n", r.Place, entry{kind: "fail", texts: []string{x.From}, candidates: got, note: "want " + rule.Quote(x.To), rule: r.ID})
 			}
 		}
 	}
-	fmt.Fprintf(a.out, "checked %d rules and %d examples\n", len(config.Rules), count)
-	return failed, nil
+	fmt.Fprintln(a.out, summarize(count{"rules", len(config.Rules)}, count{"examples", examples}, count{"failed", failed}))
+	return failed > 0, nil
 }

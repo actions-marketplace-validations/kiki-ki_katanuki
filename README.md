@@ -19,11 +19,11 @@ $ cat guide.md
 まず最初に、設定を確認して下さい。
 
 $ katanuki fix guide.md
-guide.md:1:1: fixed: "調査を行え" -> "調査すれ" [verbose-okonau]
-guide.md:1:11: fixed: "特定することができ" -> "特定でき" [verbose-dekiru]
-guide.md:2:14: fixed: "下さい" -> "ください" [kana-kudasaru]
-guide.md:2:1: suggest: "まず最初に" -> "まず" or "最初に" [duplicate-first]
-summary: fixed=3 suggest=1
+guide.md:1:1: fixed: "調査を行え" -> "調査すれ" [rules.verbose-okonau]
+guide.md:1:11: fixed: "特定することができ" -> "特定でき" [rules.verbose-dekiru]
+guide.md:2:14: fixed: "下さい" -> "ください" [rules.kana-kudasaru]
+guide.md:2:1: suggest: "まず最初に" -> "まず" or "最初に" [rules.duplicate-first]
+fixed=3 suggest=1
 
 $ cat guide.md
 調査すれば、原因を特定できます。
@@ -91,7 +91,7 @@ katanuki find '確認する' docs/
 # クリップボードの文章を修正する（macOS）
 pbpaste | katanuki fix - | pbcopy
 
-# エージェント向けの手順と、有効な規則を出力する
+# エージェント向けの手順を出力する
 katanuki --skill
 ```
 
